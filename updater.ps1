@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+#Requires -Version 7.6
 
 $ErrorActionPreference = "Stop"
 
@@ -19,11 +19,8 @@ class UpdateTarget {
         $this.Repository = $Definition.Repository
         $this.Tag = $Definition.Tag
         $this.AssetFilter = $Definition.AssetFilter
-        $this.FilterPattern = if ([WildcardPattern]::ContainsWildcardCharacters($this.AssetFilter)) {
-            $this.AssetFilter
-        } else {
-            "*$($this.AssetFilter)*"
-        }
+        $HasWildcard = [WildcardPattern]::ContainsWildcardCharacters($this.AssetFilter)
+        $this.FilterPattern = $HasWildcard ? $this.AssetFilter : "*$($this.AssetFilter)*"
         $this.Preferred = $Definition.Preferred
         $this.Force = $Definition.Force
     }
@@ -56,11 +53,7 @@ class Asset {
         $this.Name = $ApiAsset.name
         $this.DownloadUrl = $ApiAsset.browser_download_url
         $this.Digest = $ApiAsset.digest
-        $this.UpdatedAt = [DateTime]::Parse(
-            $ApiAsset.updated_at,
-            [System.Globalization.CultureInfo]::InvariantCulture,
-            [System.Globalization.DateTimeStyles]::AssumeUniversal
-        ).ToLocalTime()
+        $this.UpdatedAt = $ApiAsset.updated_at.ToLocalTime()
     }
 }
 
@@ -132,7 +125,7 @@ function Import-JsonFile {
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
         throw [System.IO.FileNotFoundException]::new("Not found: $FilePath", $FilePath)
     }
-    $JsonText = Get-Content -LiteralPath $FilePath -Raw -Encoding UTF8 -ErrorAction Stop
+    $JsonText = Get-Content -LiteralPath $FilePath -Raw -ErrorAction Stop
     try {
         return ConvertFrom-Json -InputObject $JsonText -ErrorAction Stop
     } catch {
@@ -145,10 +138,7 @@ function Resolve-ConfiguredPath {
     param ([Parameter(Mandatory)] [string]$Path)
 
     $ExpandedPath = [System.IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Path))
-    $RootPath = [System.IO.Path]::GetPathRoot($ExpandedPath)
-    if ($ExpandedPath.Length -le $RootPath.Length) { return $ExpandedPath }
-    $Separators = [System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar
-    return $ExpandedPath.TrimEnd($Separators)
+    return [System.IO.Path]::TrimEndingDirectorySeparator($ExpandedPath)
 }
 
 function Write-UIMessage {
@@ -169,16 +159,11 @@ function Write-UIMessage {
 function Exit-Script {
     param ([switch]$Fail)
 
-    $ExitSound = [System.Media.SystemSounds]::Asterisk
-    $ExitCode = 0
-    if ($Fail) {
-        $ExitSound = [System.Media.SystemSounds]::Hand
-        $ExitCode = 1
-    }
+    $ExitSound = $Fail ? [System.Media.SystemSounds]::Hand : [System.Media.SystemSounds]::Asterisk
     $ExitSound.Play()
     Write-UIMessage -UIKey "PressEnterExit"
     $null = Read-Host
-    exit $ExitCode
+    exit ($Fail ? 1 : 0)
 }
 
 function Test-ExcludedName {
@@ -326,13 +311,15 @@ function Stop-AppProcess {
 }
 
 function Test-RateLimitResponse {
-    param ([Parameter(Mandatory)] [System.Net.HttpWebResponse]$Response)
+    param ([Parameter(Mandatory)] [System.Net.Http.HttpResponseMessage]$Response)
 
     # GitHub also returns 403 for errors other than rate limiting.
     $StatusCode = [int]$Response.StatusCode
     if ($StatusCode -eq 429) { return $true }
     if ($StatusCode -ne 403) { return $false }
-    return $Response.Headers["x-ratelimit-remaining"] -eq "0" -or $null -ne $Response.Headers["retry-after"]
+    $RemainingValues = $null
+    $HasRemaining = $Response.Headers.TryGetValues("x-ratelimit-remaining", [ref]$RemainingValues)
+    return ($HasRemaining -and @($RemainingValues)[0] -eq "0") -or $null -ne $Response.Headers.RetryAfter
 }
 
 function Get-Release {
@@ -350,13 +337,14 @@ function Get-Release {
             $TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
         }
         try {
+            # -TimeoutSec is an alias of -ConnectionTimeoutSeconds (7.4+), which the 7.0 compatibility profile does not include.
             $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $TimeoutSeconds
-        } catch [System.Net.WebException] {
-            $Response = $_.Exception.Response -as [System.Net.HttpWebResponse]
-            if ($null -ne $Response -and (Test-RateLimitResponse -Response $Response)) {
+        } catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException] {
+            $IsHttpResponse = $_.Exception -is [Microsoft.PowerShell.Commands.HttpResponseException]
+            if ($IsHttpResponse -and (Test-RateLimitResponse -Response $_.Exception.Response)) {
                 throw [UpdateException]::new("ApiRateLimitFail")
             }
-            $Reason = $_.Exception.GetBaseException().Message
+            $Reason = $_.Exception.Message
             Write-UIMessage -UIKey "ApiRequestFail" -FormatArguments $Target.Repository, $Target.Tag, $Reason
             continue
         }
@@ -409,8 +397,8 @@ function Select-CandidateAsset {
         )
         if ($MatchedAssets.Count -eq 0) { continue }
         $PreferredAssets = @($MatchedAssets | Where-Object { $_.Target.Preferred })
-        $CandidateAssets = if ($PreferredAssets.Count -gt 0) { $PreferredAssets } else { $MatchedAssets }
-        $CandidateAssets | Sort-Object -Property { $_.Asset.UpdatedAt } -Descending | Select-Object -First 1
+        $CandidateAssets = $PreferredAssets.Count -gt 0 ? $PreferredAssets : $MatchedAssets
+        $CandidateAssets | Sort-Object -Property { $_.Asset.UpdatedAt } -Descending -Top 1
     }
 }
 
@@ -536,7 +524,7 @@ function Remove-InstalledItem {
     $FailureCount = 0
     foreach ($InstalledItem in $InstalledItems) {
         $ItemPath = $InstalledItem.FullName
-        $RelativePath = $ItemPath.Substring($BaseDirectory.Length + 1)
+        $RelativePath = [System.IO.Path]::GetRelativePath($BaseDirectory, $ItemPath)
         if ($ItemPath -eq $UpdateDirectory -or (Test-ExcludedName -Name $InstalledItem.Name -ExcludedNames $ExcludedNames)) {
             Write-UIMessage -UIKey "SkipExcluded" -FormatArguments $RelativePath
             continue
@@ -574,11 +562,9 @@ function Install-ExtractedItem {
         [Parameter(Mandatory)] [string]$BaseDirectory
     )
 
-    $InstallSourceDirectory = $UpdateAsset.ExtractDirectory
-    $ExtractedItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
-    if ($ExtractedItems.Count -eq 1 -and $ExtractedItems[0].PSIsContainer) {
-        $InstallSourceDirectory = $ExtractedItems[0].FullName
-    }
+    $ExtractedItems = @(Get-ChildItem -LiteralPath $UpdateAsset.ExtractDirectory)
+    $HasSingleRoot = $ExtractedItems.Count -eq 1 -and $ExtractedItems[0].PSIsContainer
+    $InstallSourceDirectory = $HasSingleRoot ? $ExtractedItems[0].FullName : $UpdateAsset.ExtractDirectory
 
     $InstallFilters = $UpdateAsset.App.InstallFilters
     if ($InstallFilters.Count -gt 0) {
@@ -785,7 +771,7 @@ function Invoke-Update {
         Write-UIMessage -UIKey "StepInstall"
         $IsFullUpdate = Test-FullUpdate -Apps $Apps -InstallableApps $InstallableAssets.App
         # A full update removes the files of all apps.
-        $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
+        $AppsToStop = $IsFullUpdate ? $Apps : $InstallableAssets.App
         $AppProcesses = Get-AppProcess -Apps $AppsToStop -BaseDirectory $BaseDirectory
         if ($AppProcesses.Count -gt 0 -and -not (Stop-AppProcess -AppProcesses $AppProcesses)) {
             return
