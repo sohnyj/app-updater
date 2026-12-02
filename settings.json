@@ -15,8 +15,7 @@
     "Api": {
         "LatestEndpoint": "https://api.github.com/repos/{0}/releases/latest",
         "TagEndpoint": "https://api.github.com/repos/{0}/releases/tags/{1}",
-        "TimeoutSeconds": 15,
-        "Token": ""
+        "TimeoutSeconds": 15
     },
     "Apps": {
         "mpv": {

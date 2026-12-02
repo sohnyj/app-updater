@@ -9,7 +9,6 @@
     "ProcessesStopped"         : { "Template": "\n [I] Processes stopped.", "Color": "DarkCyan" },
     "NoUpdateTargets"          : { "Template": "\n [X] No update targets in settings.json.", "Color": "Red" },
     "StepFetchMetadata"        : { "Template": "\n [S] Fetching metadata...", "Color": "Yellow" },
-    "ApiTokenFail"             : { "Template": "\n [X] GitHub API authentication failed.", "Color": "Red" },
     "ApiRateLimitFail"         : { "Template": "\n [X] GitHub API rate limit exceeded.", "Color": "Red" },
     "ApiRequestFail"           : { "Template": "     [X] API request failed: {0}@{1} ({2})", "Color": "Red" },
     "NoMetadata"               : { "Template": "\n [X] Metadata fetch failed.", "Color": "Red" },

@@ -239,10 +239,6 @@ function Stop-AppProcess {
 function Get-Release {
     param ([Parameter(Mandatory)] [UpdateTarget[]]$Targets)
 
-    $RequestHeaders = @{}
-    if (-not [string]::IsNullOrWhiteSpace($Settings.Api.Token)) {
-        $RequestHeaders["Authorization"] = "Bearer $($Settings.Api.Token)"
-    }
     foreach ($Target in $Targets) {
         try {
             $ApiEndpointUri = if ($Target.Tag -eq "latest") {
@@ -250,15 +246,12 @@ function Get-Release {
             } else {
                 $Settings.Api.TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
             }
-            $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $Settings.Api.TimeoutSeconds -Headers $RequestHeaders
+            $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $Settings.Api.TimeoutSeconds
             [Release]::new($Target.Repository, $Target.Tag, $ApiRelease)
         } catch {
             $StatusCode = 0
             if ($_.Exception.Response) {
                 $StatusCode = [int]$_.Exception.Response.StatusCode
-            }
-            if ($StatusCode -eq 401) {
-                throw [UpdateException]::new("ApiTokenFail")
             }
             if ($StatusCode -eq 403 -or $StatusCode -eq 429) {
                 throw [UpdateException]::new("ApiRateLimitFail")

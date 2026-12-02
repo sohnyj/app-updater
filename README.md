@@ -88,10 +88,6 @@ One asset is installed per app: the most recently updated asset among the matche
 | `LatestEndpoint` | GitHub API endpoint for `Tag` = `latest` |
 | `TagEndpoint` | GitHub API endpoint for other tags |
 | `TimeoutSeconds` | Timeout for the metadata request |
-| `Token` | For the metadata request. Empty = 60 req/hour, set = 5000. Not used for downloads |
-
-> [!NOTE]
-> `Token` is plain text. Never commit one. Public repositories need none; otherwise use a read-only, minimal-scope token.
 
 ### `Apps`
 
