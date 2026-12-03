@@ -550,10 +550,6 @@ function Invoke-Update {
     if (-not (Test-Path -LiteralPath $UpdateDirectory -PathType Container)) {
         throw [UpdateException]::new("NoUpdateDirectory", $UpdateDirectory)
     }
-    $AppProcesses = Get-AppProcess -Apps $Apps
-    if ($AppProcesses.Count -gt 0) {
-        Stop-AppProcess -AppProcesses $AppProcesses
-    }
     $ReleaseTargets = @(
         $Apps.UpdateTargets |
             Where-Object {
@@ -592,6 +588,12 @@ function Invoke-Update {
         if ($InstallableAssets.Count -eq 0) { throw [UpdateException]::new("NoExtractedAssets") }
         Write-UiMessage -UiKey "StepInstall"
         $IsFullUpdate = Test-FullUpdate -Apps $Apps -InstallableApps $InstallableAssets.App
+        # A full update removes the files of all apps.
+        $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
+        $AppProcesses = Get-AppProcess -Apps $AppsToStop
+        if ($AppProcesses.Count -gt 0) {
+            Stop-AppProcess -AppProcesses $AppProcesses
+        }
         $InstallFailureCount = Install-Asset -UpdateAssets $InstallableAssets -FullUpdate:$IsFullUpdate
     } finally {
         Write-UiMessage -UiKey "StepRemoveDownload"
