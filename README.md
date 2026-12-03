@@ -38,7 +38,7 @@ With no local executable, date comparison is skipped and the release named by `T
 4. **Download**: fetch selected assets with `curl.exe`
 5. **Verify**: compare the SHA256 hash with `digest`. An asset whose hash does not match is skipped. `[NONE]` is shown when `digest` is absent.
 6. **Extract**: unpack archives in the temp directory
-7. **Install**: stop running apps that the install replaces, remove the previous install if full, then move files in
+7. **Install**: stop running apps that the installation replaces, remove the previous installation if full, then move files in
 8. **Cleanup**: remove the download directory, optionally clear cache
 
 ### Multiple targets
