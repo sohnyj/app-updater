@@ -626,7 +626,12 @@ $BaseDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.BaseDirectory
 $UpdateDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.UpdateDirectory
 $DownloadDirectory = Join-Path -Path $UpdateDirectory -ChildPath "download"
 $CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
-$CurlOptions = @("--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-")
+$CurlOptions = @(
+    "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
+    "--connect-timeout", $Settings.Download.ConnectTimeoutSeconds,
+    "--speed-limit", $Settings.Download.LowSpeedLimitBytesPerSecond,
+    "--speed-time", $Settings.Download.LowSpeedTimeSeconds
+)
 $TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
 $AppCacheDirectories = @(
     foreach ($Directory in $Settings.AppCache.Directories) {

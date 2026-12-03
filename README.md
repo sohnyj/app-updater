@@ -89,6 +89,14 @@ One asset is installed per app: the most recently updated asset among the matche
 | `TagEndpoint` | GitHub API endpoint for other tags |
 | `TimeoutSeconds` | Timeout for the metadata request |
 
+### `Download`
+
+| Key | Description |
+|-----|-------------|
+| `ConnectTimeoutSeconds` | Connection timeout for asset downloads |
+| `LowSpeedLimitBytesPerSecond` | Transfer speed below which a download counts as stalled |
+| `LowSpeedTimeSeconds` | Seconds below `LowSpeedLimitBytesPerSecond` before a download is aborted |
+
 ### `Apps`
 
 | Key | Description |

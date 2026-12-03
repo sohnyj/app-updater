@@ -17,6 +17,11 @@
         "TagEndpoint": "https://api.github.com/repos/{0}/releases/tags/{1}",
         "TimeoutSeconds": 15
     },
+    "Download": {
+        "ConnectTimeoutSeconds": 15,
+        "LowSpeedLimitBytesPerSecond": 1024,
+        "LowSpeedTimeSeconds": 30
+    },
     "Apps": {
         "mpv": {
             "Executable": "mpv.exe",
