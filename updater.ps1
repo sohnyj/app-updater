@@ -366,7 +366,7 @@ function Select-VerifiedAsset {
     foreach ($UpdateAsset in $UpdateAssets) {
         Write-UiMessage -UiKey "VerifyItem" -FormatArgs $UpdateAsset.App.Name, $UpdateAsset.Asset.Name
         $FileHash = Get-FileHash -LiteralPath $UpdateAsset.DownloadFilePath -Algorithm SHA256
-        $CalculatedDigest = "sha256:$($FileHash.Hash.ToLower())"
+        $CalculatedDigest = "sha256:$($FileHash.Hash.ToLowerInvariant())"
         Write-UiMessage -UiKey "VerifyItemDigest" -FormatArgs $CalculatedDigest -NoNewline
         if ([string]::IsNullOrEmpty($UpdateAsset.Asset.Digest)) {
             Write-UiMessage -UiKey "DigestNotProvided"
