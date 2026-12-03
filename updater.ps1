@@ -2,7 +2,6 @@
 
 $ErrorActionPreference = "Stop"
 
-# Data Model
 enum AssetType {
     Executable
     Archive
@@ -112,7 +111,6 @@ class UpdateAsset {
     }
 }
 
-# Exception
 class UpdateException : System.Exception {
     [string]$UiKey
     [object[]]$FormatArgs
@@ -127,7 +125,6 @@ class UpdateException : System.Exception {
     }
 }
 
-# Configuration
 function Import-JsonFile {
     param ([Parameter(Mandatory)] [string]$FilePath)
 
@@ -153,7 +150,6 @@ function Resolve-ConfiguredPath {
     return $ExpandedPath.TrimEnd($Separators)
 }
 
-# Console
 function Write-UiMessage {
     param (
         [Parameter(Mandatory)] [string]$UiKey,
@@ -184,7 +180,6 @@ function Exit-Script {
     exit $ExitCode
 }
 
-# Pipeline
 function Test-ExcludedName {
     param ([Parameter(Mandatory)] [string]$Name)
 
@@ -695,7 +690,6 @@ function Invoke-Update {
     Write-UiMessage -UiKey "RunCompleted"
 }
 
-# Main
 try {
     $Settings = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "settings.json")
     $UiTemplates = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "ui.json")
