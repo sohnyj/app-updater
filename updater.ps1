@@ -199,6 +199,21 @@ function Test-PathUnderDirectory {
     return $Path.StartsWith($DirectoryPrefix, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+function Test-ProtectedDirectory {
+    param ([Parameter(Mandatory)] [string]$Directory)
+
+    $Comparison = [System.StringComparison]::OrdinalIgnoreCase
+    if ([string]::Equals($Directory, [System.IO.Path]::GetPathRoot($Directory), $Comparison)) { return $true }
+    foreach ($SpecialFolder in [Enum]::GetValues([System.Environment+SpecialFolder])) {
+        $SpecialFolderPath = [Environment]::GetFolderPath($SpecialFolder)
+        if ([string]::IsNullOrEmpty($SpecialFolderPath)) { continue }
+        $SpecialFolderPath = Resolve-ConfiguredPath -Path $SpecialFolderPath
+        if ([string]::Equals($Directory, $SpecialFolderPath, $Comparison)) { return $true }
+        if (Test-PathUnderDirectory -Path $SpecialFolderPath -Directory $Directory) { return $true }
+    }
+    return $false
+}
+
 function Get-ConfiguredApp {
     foreach ($AppProperty in $Settings.Apps.PSObject.Properties) {
         if ([string]::IsNullOrWhiteSpace($AppProperty.Value.Executable)) {
@@ -206,6 +221,32 @@ function Get-ConfiguredApp {
         }
         [App]::new($AppProperty.Name, $AppProperty.Value, $BaseDirectory)
     }
+}
+
+function Confirm-FirstInstall {
+    param ([Parameter(Mandatory)] [App[]]$Apps)
+
+    foreach ($App in $Apps) {
+        if (Test-Path -LiteralPath $App.ExecutablePath) { return $true }
+    }
+    # Test-FullUpdate returns $true when no executable is installed.
+    $UnknownItems = @(
+        Get-ChildItem -LiteralPath $BaseDirectory -Force | Where-Object {
+            $_.FullName -ne $UpdateDirectory -and -not (Test-ExcludedName -Name $_.Name)
+        }
+    )
+    if ($UnknownItems.Count -eq 0) { return $true }
+    [System.Media.SystemSounds]::Beep.Play()
+    Write-UiMessage -UiKey "UnknownItems" -FormatArgs $BaseDirectory
+    foreach ($UnknownItem in $UnknownItems) {
+        Write-UiMessage -UiKey "UnknownItem" -FormatArgs $UnknownItem.Name
+    }
+    Write-UiMessage -UiKey "RemoveUnknownPrompt" -NoNewline
+    if ((Read-Host) -notmatch "^y$") {
+        Write-UiMessage -UiKey "UserCanceled"
+        return $false
+    }
+    return $true
 }
 
 function Get-AppProcess {
@@ -569,6 +610,15 @@ function Invoke-Update {
     if (-not (Test-Path -LiteralPath $UpdateDirectory -PathType Container)) {
         throw [UpdateException]::new("NoUpdateDirectory", $UpdateDirectory)
     }
+    if (Test-ProtectedDirectory -Directory $BaseDirectory) {
+        throw [UpdateException]::new("ProtectedBaseDirectory", $BaseDirectory)
+    }
+    foreach ($AppCacheDirectory in $AppCacheDirectories) {
+        if (Test-ProtectedDirectory -Directory $AppCacheDirectory) {
+            throw [UpdateException]::new("ProtectedCacheDirectory", $AppCacheDirectory)
+        }
+    }
+    if (-not (Confirm-FirstInstall -Apps $Apps)) { return }
     $ReleaseTargets = @(
         $Apps.UpdateTargets |
             Where-Object {
