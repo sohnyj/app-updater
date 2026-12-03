@@ -18,7 +18,7 @@ Updates local apps from GitHub Releases. Configured through `settings.json`.
 
 Creates `update.lnk` in `BaseDirectory`, launching `updater.ps1` via `powershell.exe -ExecutionPolicy Bypass`.
 
-Windows blocks `.ps1` on double-click; the shortcut works around it.
+Double-clicking a `.ps1` file opens it in an editor instead of running it. Use the shortcut to run the updater.
 
 **Usage:**
 
@@ -36,7 +36,7 @@ With no local executable, date comparison is skipped and the release named by `T
 2. **Fetch metadata**: release info for each repository and tag from GitHub
 3. **Select assets**: one per app, asset update dates against local timestamps
 4. **Download**: fetch selected assets with `curl.exe`
-5. **Verify**: SHA256 against `digest`; `[NONE]` when absent, skip on mismatch
+5. **Verify**: compare the SHA256 hash with `digest`. An asset whose hash does not match is skipped. `[NONE]` is shown when `digest` is absent.
 6. **Extract**: unpack archives in the temp directory
 7. **Install**: stop running apps that the install replaces, remove the previous install if full, then move files in
 8. **Cleanup**: remove the download directory, optionally clear cache
@@ -71,7 +71,7 @@ One asset is installed per app: the most recently updated asset among the matche
 | Key | Description |
 |-----|-------------|
 | `BaseDirectory` | App install path |
-| `UpdateDirectory` | Script path; downloads land in `download\` under it. Skipped by the full-update deletion |
+| `UpdateDirectory` | Directory that contains the updater scripts. Assets are downloaded to its `download\` subdirectory. A full update does not delete this directory. |
 
 ### `UpdateRules`
 
@@ -79,8 +79,8 @@ One asset is installed per app: the most recently updated asset among the matche
 |-----|-------------|
 | `ForceUpdate` | Update regardless of date |
 | `LocalTimestampOffsetMinutes` | Minutes added to local `LastWriteTime`, offsetting the build-to-upload gap |
-| `AssetTypes.Executable` | Installed as a single file; `LastWriteTime` set to the asset update date |
-| `AssetTypes.Archive` | Extracted before install; original `LastWriteTime` kept. Compressed tarballs unpack in one pass |
+| `AssetTypes.Executable` | Installed as a single file. Its `LastWriteTime` is set to the asset update date. |
+| `AssetTypes.Archive` | Extracted before installation. The original `LastWriteTime` is preserved. Compressed tarballs are extracted in a single pass. |
 | `ExcludedNames` | Names kept during full-update deletion (exact match) |
 
 ### `Api`
