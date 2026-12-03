@@ -238,29 +238,37 @@ function Stop-AppProcess {
     Write-UiMessage -UiKey "ProcessesStopped"
 }
 
+function Test-RateLimitResponse {
+    param ([Parameter(Mandatory)] [System.Net.HttpWebResponse]$Response)
+
+    # GitHub also returns 403 for errors other than rate limiting.
+    $StatusCode = [int]$Response.StatusCode
+    if ($StatusCode -eq 429) { return $true }
+    if ($StatusCode -ne 403) { return $false }
+    return $Response.Headers["x-ratelimit-remaining"] -eq "0" -or $null -ne $Response.Headers["retry-after"]
+}
+
 function Get-Release {
     param ([Parameter(Mandatory)] [UpdateTarget[]]$Targets)
 
     foreach ($Target in $Targets) {
+        $ApiEndpointUri = if ($Target.Tag -eq "latest") {
+            $Settings.Api.LatestEndpoint -f $Target.Repository
+        } else {
+            $Settings.Api.TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
+        }
         try {
-            $ApiEndpointUri = if ($Target.Tag -eq "latest") {
-                $Settings.Api.LatestEndpoint -f $Target.Repository
-            } else {
-                $Settings.Api.TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
-            }
             $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $Settings.Api.TimeoutSeconds
-            [Release]::new($Target.Repository, $Target.Tag, $ApiRelease)
-        } catch {
-            $StatusCode = 0
-            if ($_.Exception.Response) {
-                $StatusCode = [int]$_.Exception.Response.StatusCode
-            }
-            if ($StatusCode -eq 403 -or $StatusCode -eq 429) {
+        } catch [System.Net.WebException] {
+            $Response = $_.Exception.Response -as [System.Net.HttpWebResponse]
+            if ($null -ne $Response -and (Test-RateLimitResponse -Response $Response)) {
                 throw [UpdateException]::new("ApiRateLimitFail")
             }
             $Reason = $_.Exception.GetBaseException().Message
             Write-UiMessage -UiKey "ApiRequestFail" -FormatArgs $Target.Repository, $Target.Tag, $Reason
+            continue
         }
+        [Release]::new($Target.Repository, $Target.Tag, $ApiRelease)
     }
 }
 
