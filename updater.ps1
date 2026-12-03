@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 
 $ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
 
 enum AssetType {
     Executable
@@ -54,7 +55,9 @@ class Asset {
     Asset([PSCustomObject]$ApiAsset) {
         $this.Name = $ApiAsset.name
         $this.DownloadUrl = $ApiAsset.browser_download_url
-        $this.Digest = $ApiAsset.digest
+        # StrictMode throws when a property absent from the response is read.
+        $DigestProperty = $ApiAsset.PSObject.Properties["digest"]
+        if ($null -ne $DigestProperty) { $this.Digest = $DigestProperty.Value }
         $this.UpdatedAt = [DateTime]::Parse(
             $ApiAsset.updated_at,
             [System.Globalization.CultureInfo]::InvariantCulture,
@@ -150,6 +153,104 @@ function Resolve-ConfiguredPath {
     return $ExpandedPath.TrimEnd($Separators)
 }
 
+function Assert-SettingObject {
+    param (
+        [Parameter(Mandatory)] [AllowNull()] [object]$Value,
+        [string]$Path,
+        [Parameter(Mandatory)] [System.Collections.IDictionary]$Schema
+    )
+
+    if ($Value -isnot [System.Management.Automation.PSCustomObject]) {
+        throw [System.IO.InvalidDataException]::new("Setting is not an object: $Path")
+    }
+    foreach ($Entry in $Schema.GetEnumerator()) {
+        $SettingPath = if ($Path) { "$Path.$($Entry.Key)" } else { $Entry.Key }
+        $Property = $Value.PSObject.Properties[$Entry.Key]
+        if ($null -eq $Property) {
+            throw [System.IO.InvalidDataException]::new("Missing setting: $SettingPath")
+        }
+        if ($Entry.Value -is [System.Collections.IDictionary]) {
+            Assert-SettingObject -Value $Property.Value -Path $SettingPath -Schema $Entry.Value
+            continue
+        }
+        $AllowedTypes = @($Entry.Value)
+        if (@($AllowedTypes | Where-Object { $Property.Value -is $_ }).Count -eq 0) {
+            $TypeNames = ($AllowedTypes | ForEach-Object { $_.Name }) -join " or "
+            throw [System.IO.InvalidDataException]::new("Setting is not $($TypeNames): $SettingPath")
+        }
+    }
+}
+
+function Assert-SettingSchema {
+    param ([Parameter(Mandatory)] [PSCustomObject]$Settings)
+
+    # ConvertFrom-Json returns Int32 in Windows PowerShell and Int64 in PowerShell 7.
+    $Integer = [int], [long]
+    $Object = [System.Management.Automation.PSCustomObject]
+    $RootSchema = [ordered]@{
+        Paths              = [ordered]@{
+            BaseDirectory   = [string]
+            UpdateDirectory = [string]
+        }
+        UpdateRules        = [ordered]@{
+            ForceUpdate                 = [bool]
+            LocalTimestampOffsetMinutes = $Integer
+            AssetTypes                  = [ordered]@{
+                Executable = [object[]]
+                Archive    = [object[]]
+            }
+            ExcludedNames               = [object[]]
+        }
+        Api                = [ordered]@{
+            LatestEndpoint = [string]
+            TagEndpoint    = [string]
+            TimeoutSeconds = $Integer
+        }
+        Download           = [ordered]@{
+            ConnectTimeoutSeconds       = $Integer
+            LowSpeedLimitBytesPerSecond = $Integer
+            LowSpeedTimeSeconds         = $Integer
+        }
+        Apps               = $Object
+        AppCache           = [ordered]@{
+            Clear                = [bool]
+            ClearOnPartialUpdate = [bool]
+            Directories          = [object[]]
+        }
+        StartMenu          = [ordered]@{
+            Create = [bool]
+            Script = [string]
+        }
+        ProgressPreference = [string]
+    }
+    $AppSchema = [ordered]@{
+        Executable     = [string]
+        UpdateTargets  = [object[]]
+        InstallFilters = [object[]]
+    }
+    $TargetSchema = [ordered]@{
+        Preferred   = [bool]
+        Force       = [bool]
+        Repository  = [string]
+        Tag         = [string]
+        AssetFilter = [string]
+    }
+
+    Assert-SettingObject -Value $Settings -Schema $RootSchema
+    $AppProperties = @($Settings.Apps.PSObject.Properties)
+    if ($AppProperties.Count -eq 0) {
+        throw [System.IO.InvalidDataException]::new("No app in setting: Apps")
+    }
+    foreach ($AppProperty in $AppProperties) {
+        $AppPath = "Apps.$($AppProperty.Name)"
+        Assert-SettingObject -Value $AppProperty.Value -Path $AppPath -Schema $AppSchema
+        $Targets = $AppProperty.Value.UpdateTargets
+        for ($Index = 0; $Index -lt $Targets.Count; $Index++) {
+            Assert-SettingObject -Value $Targets[$Index] -Path "$AppPath.UpdateTargets[$Index]" -Schema $TargetSchema
+        }
+    }
+}
+
 function Write-UIMessage {
     param (
         [Parameter(Mandatory)] [string]$UIKey,
@@ -159,7 +260,7 @@ function Write-UIMessage {
 
     $UITemplate = $UITemplates.$UIKey
     $DisplayText = $UITemplate.Template
-    if ($FormatArguments.Count -gt 0) {
+    if ($null -ne $FormatArguments -and $FormatArguments.Count -gt 0) {
         $DisplayText = $DisplayText -f $FormatArguments
     }
     Write-Host $DisplayText -ForegroundColor $UITemplate.Color -NoNewline:$NoNewline
@@ -606,7 +707,7 @@ function Clear-AppCache {
 }
 
 function Invoke-Update {
-    $Apps = Get-ConfiguredApp
+    $Apps = @(Get-ConfiguredApp)
     if (-not (Test-Path -LiteralPath $BaseDirectory -PathType Container)) {
         throw [UpdateException]::new("NoBaseDirectory", $BaseDirectory)
     }
@@ -632,7 +733,7 @@ function Invoke-Update {
     if ($ReleaseTargets.Count -eq 0) { throw [UpdateException]::new("NoUpdateTargets") }
 
     Write-UIMessage -UIKey "StepFetchMetadata"
-    $Releases = Get-Release -Targets $ReleaseTargets
+    $Releases = @(Get-Release -Targets $ReleaseTargets)
     if ($Releases.Count -eq 0) { throw [UpdateException]::new("NoMetadata") }
     Write-UIMessage -UIKey "FetchedReleases"
     foreach ($Release in $Releases) {
@@ -640,9 +741,9 @@ function Invoke-Update {
     }
 
     Write-UIMessage -UIKey "StepSelectAssets"
-    $CandidateAssets = Select-CandidateAsset -Apps $Apps -Releases $Releases
+    $CandidateAssets = @(Select-CandidateAsset -Apps $Apps -Releases $Releases)
     if ($CandidateAssets.Count -eq 0) { throw [UpdateException]::new("NoMatchedAssets") }
-    $ApplicableAssets = Select-ApplicableAsset -UpdateAssets $CandidateAssets
+    $ApplicableAssets = @(Select-ApplicableAsset -UpdateAssets $CandidateAssets)
     if ($ApplicableAssets.Count -eq 0) {
         Write-UIMessage -UIKey "NoUpdateRequired"
         return
@@ -650,19 +751,19 @@ function Invoke-Update {
 
     Write-UIMessage -UIKey "StepDownload"
     try {
-        $DownloadedAssets = Save-Asset -UpdateAssets $ApplicableAssets
+        $DownloadedAssets = @(Save-Asset -UpdateAssets $ApplicableAssets)
         if ($DownloadedAssets.Count -eq 0) { throw [UpdateException]::new("NoDownloadedAssets") }
         Write-UIMessage -UIKey "StepVerify"
-        $VerifiedAssets = Select-VerifiedAsset -UpdateAssets $DownloadedAssets
+        $VerifiedAssets = @(Select-VerifiedAsset -UpdateAssets $DownloadedAssets)
         if ($VerifiedAssets.Count -eq 0) { throw [UpdateException]::new("NoVerifiedAssets") }
         Write-UIMessage -UIKey "StepExtract"
-        $InstallableAssets = Expand-AssetArchive -UpdateAssets $VerifiedAssets
+        $InstallableAssets = @(Expand-AssetArchive -UpdateAssets $VerifiedAssets)
         if ($InstallableAssets.Count -eq 0) { throw [UpdateException]::new("NoExtractedAssets") }
         Write-UIMessage -UIKey "StepInstall"
         $IsFullUpdate = Test-FullUpdate -Apps $Apps -InstallableApps $InstallableAssets.App
         # A full update removes the files of all apps.
         $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
-        $AppProcesses = Get-AppProcess -Apps $AppsToStop
+        $AppProcesses = @(Get-AppProcess -Apps $AppsToStop)
         if ($AppProcesses.Count -gt 0 -and -not (Stop-AppProcess -AppProcesses $AppProcesses)) {
             return
         }
@@ -693,30 +794,30 @@ function Invoke-Update {
 try {
     $Settings = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "settings.json")
     $UITemplates = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "ui.json")
+    Assert-SettingSchema -Settings $Settings
+    $UpdateRules = $Settings.UpdateRules
+    $BaseDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.BaseDirectory
+    $UpdateDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.UpdateDirectory
+    $DownloadDirectory = Join-Path -Path $UpdateDirectory -ChildPath "download"
+    $CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
+    $CurlOptions = @(
+        "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
+        "--connect-timeout", $Settings.Download.ConnectTimeoutSeconds,
+        "--speed-limit", $Settings.Download.LowSpeedLimitBytesPerSecond,
+        "--speed-time", $Settings.Download.LowSpeedTimeSeconds
+    )
+    $TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
+    $AppCacheDirectories = @(
+        foreach ($Directory in $Settings.AppCache.Directories) {
+            Resolve-ConfiguredPath -Path $Directory
+        }
+    )
+    $ProgressPreference = $Settings.ProgressPreference
 } catch {
     Write-Host " [X] $($_.Exception.Message)" -ForegroundColor Red
     $null = Read-Host
     exit 1
 }
-
-$UpdateRules = $Settings.UpdateRules
-$BaseDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.BaseDirectory
-$UpdateDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.UpdateDirectory
-$DownloadDirectory = Join-Path -Path $UpdateDirectory -ChildPath "download"
-$CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
-$CurlOptions = @(
-    "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
-    "--connect-timeout", $Settings.Download.ConnectTimeoutSeconds,
-    "--speed-limit", $Settings.Download.LowSpeedLimitBytesPerSecond,
-    "--speed-time", $Settings.Download.LowSpeedTimeSeconds
-)
-$TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
-$AppCacheDirectories = @(
-    foreach ($Directory in $Settings.AppCache.Directories) {
-        Resolve-ConfiguredPath -Path $Directory
-    }
-)
-$ProgressPreference = $Settings.ProgressPreference
 
 try {
     Invoke-Update

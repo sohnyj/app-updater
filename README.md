@@ -61,6 +61,8 @@ One asset is installed per app: the most recently updated asset among the matche
 
 ## settings.json
 
+All keys are required. At startup, the updater stops and names any key that is missing or has the wrong type.
+
 > [!CAUTION]
 > A full update deletes everything in `BaseDirectory` except `UpdateDirectory` and `ExcludedNames` matches. `AppCache.Clear` also wipes `AppCache.Directories`. ***Incorrect paths may cause data loss.***
 >
