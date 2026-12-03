@@ -63,6 +63,8 @@ One asset is installed per app: the most recently updated asset among the matche
 
 > [!CAUTION]
 > A full update deletes everything in `BaseDirectory` except `UpdateDirectory` and `ExcludedNames` matches. `AppCache.Clear` also wipes `AppCache.Directories`. ***Incorrect paths may cause data loss.***
+>
+> `BaseDirectory` and `AppCache.Directories` are refused if they are a drive root, a Windows special folder, or a parent of one. With no installed executable, other items in `BaseDirectory` are listed and the full update runs only after confirmation.
 
 ### `Paths`
 
