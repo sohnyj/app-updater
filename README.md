@@ -32,13 +32,13 @@ Run once, then double-click `update.lnk`.
 
 With no local executable, date comparison is skipped and the release named by `Tag` installs.
 
-1. **Validate**: check paths, stop running apps
+1. **Validate**: check paths
 2. **Fetch metadata**: release info for each repository and tag from GitHub
 3. **Select assets**: one per app, asset update dates against local timestamps
 4. **Download**: fetch selected assets with `curl.exe`
 5. **Verify**: SHA256 against `digest`; `[NONE]` when absent, skip on mismatch
 6. **Extract**: unpack archives in the temp directory
-7. **Install**: remove the previous install if full, then move files in
+7. **Install**: stop running apps that the install replaces, remove the previous install if full, then move files in
 8. **Cleanup**: remove the download directory, optionally clear cache
 
 ### Multiple targets
