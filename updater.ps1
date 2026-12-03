@@ -181,9 +181,12 @@ function Exit-Script {
 }
 
 function Test-ExcludedName {
-    param ([Parameter(Mandatory)] [string]$Name)
+    param (
+        [Parameter(Mandatory)] [string]$Name,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$ExcludedNames
+    )
 
-    return $UpdateRules.ExcludedNames -contains $Name
+    return $ExcludedNames -contains $Name
 }
 
 function Test-PathUnderDirectory {
@@ -212,7 +215,12 @@ function Test-ProtectedDirectory {
 }
 
 function Get-ConfiguredApp {
-    foreach ($AppProperty in $Settings.Apps.PSObject.Properties) {
+    param (
+        [Parameter(Mandatory)] [PSCustomObject]$AppDefinitions,
+        [Parameter(Mandatory)] [string]$BaseDirectory
+    )
+
+    foreach ($AppProperty in $AppDefinitions.PSObject.Properties) {
         if ([string]::IsNullOrWhiteSpace($AppProperty.Value.Executable)) {
             throw [UpdateException]::new("NoExecutable", $AppProperty.Name)
         }
@@ -221,7 +229,12 @@ function Get-ConfiguredApp {
 }
 
 function Confirm-FirstInstall {
-    param ([Parameter(Mandatory)] [App[]]$Apps)
+    param (
+        [Parameter(Mandatory)] [App[]]$Apps,
+        [Parameter(Mandatory)] [string]$BaseDirectory,
+        [Parameter(Mandatory)] [string]$UpdateDirectory,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$ExcludedNames
+    )
 
     foreach ($App in $Apps) {
         if (Test-Path -LiteralPath $App.ExecutablePath) { return $true }
@@ -229,7 +242,7 @@ function Confirm-FirstInstall {
     # Test-FullUpdate returns $true when no executable is installed.
     $UnknownItems = @(
         Get-ChildItem -LiteralPath $BaseDirectory -Force | Where-Object {
-            $_.FullName -ne $UpdateDirectory -and -not (Test-ExcludedName -Name $_.Name)
+            $_.FullName -ne $UpdateDirectory -and -not (Test-ExcludedName -Name $_.Name -ExcludedNames $ExcludedNames)
         }
     )
     if ($UnknownItems.Count -eq 0) { return $true }
@@ -247,7 +260,10 @@ function Confirm-FirstInstall {
 }
 
 function Get-AppProcess {
-    param ([App[]]$Apps)
+    param (
+        [App[]]$Apps,
+        [Parameter(Mandatory)] [string]$BaseDirectory
+    )
 
     foreach ($App in $Apps) {
         foreach ($Process in Get-Process -Name $App.ProcessName -ErrorAction SilentlyContinue) {
@@ -296,16 +312,21 @@ function Test-RateLimitResponse {
 }
 
 function Get-Release {
-    param ([Parameter(Mandatory)] [UpdateTarget[]]$Targets)
+    param (
+        [Parameter(Mandatory)] [UpdateTarget[]]$Targets,
+        [Parameter(Mandatory)] [string]$LatestEndpoint,
+        [Parameter(Mandatory)] [string]$TagEndpoint,
+        [Parameter(Mandatory)] [int]$TimeoutSeconds
+    )
 
     foreach ($Target in $Targets) {
         $ApiEndpointUri = if ($Target.Tag -eq "latest") {
-            $Settings.Api.LatestEndpoint -f $Target.Repository
+            $LatestEndpoint -f $Target.Repository
         } else {
-            $Settings.Api.TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
+            $TagEndpoint -f $Target.Repository, [Uri]::EscapeDataString($Target.Tag)
         }
         try {
-            $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $Settings.Api.TimeoutSeconds
+            $ApiRelease = Invoke-RestMethod -Uri $ApiEndpointUri -TimeoutSec $TimeoutSeconds
         } catch [System.Net.WebException] {
             $Response = $_.Exception.Response -as [System.Net.HttpWebResponse]
             if ($null -ne $Response -and (Test-RateLimitResponse -Response $Response)) {
@@ -320,10 +341,13 @@ function Get-Release {
 }
 
 function Get-AssetType {
-    param ([Parameter(Mandatory)] [string]$AssetName)
+    param (
+        [Parameter(Mandatory)] [string]$AssetName,
+        [Parameter(Mandatory)] [PSCustomObject]$AssetTypes
+    )
 
     foreach ($Type in [Enum]::GetValues([AssetType])) {
-        foreach ($Extension in $UpdateRules.AssetTypes."$Type") {
+        foreach ($Extension in $AssetTypes."$Type") {
             if ($AssetName -like "*$Extension") { return $Type }
         }
     }
@@ -333,7 +357,9 @@ function Get-AssetType {
 function Select-CandidateAsset {
     param (
         [Parameter(Mandatory)] [App[]]$Apps,
-        [Parameter(Mandatory)] [Release[]]$Releases
+        [Parameter(Mandatory)] [Release[]]$Releases,
+        [Parameter(Mandatory)] [PSCustomObject]$AssetTypes,
+        [Parameter(Mandatory)] [string]$DownloadDirectory
     )
 
     foreach ($App in $Apps) {
@@ -354,7 +380,7 @@ function Select-CandidateAsset {
                 $TargetAssets = @(
                     foreach ($Asset in $Release.Assets) {
                         if ($Asset.Name -notlike $Target.FilterPattern) { continue }
-                        $Type = Get-AssetType -AssetName $Asset.Name
+                        $Type = Get-AssetType -AssetName $Asset.Name -AssetTypes $AssetTypes
                         if ($null -eq $Type) { continue }
                         [UpdateAsset]::new($App, $Target, $Asset, $Type, $DownloadDirectory)
                     }
@@ -373,7 +399,11 @@ function Select-CandidateAsset {
 }
 
 function Select-ApplicableAsset {
-    param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
+    param (
+        [Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets,
+        [Parameter(Mandatory)] [int]$LocalTimestampOffsetMinutes,
+        [switch]$ForceUpdate
+    )
 
     foreach ($UpdateAsset in $UpdateAssets) {
         $App = $UpdateAsset.App
@@ -382,9 +412,9 @@ function Select-ApplicableAsset {
         $ThresholdTime = [DateTime]::MinValue
         $InstalledExecutable = Get-Item -LiteralPath $App.ExecutablePath -ErrorAction SilentlyContinue
         if ($null -ne $InstalledExecutable) {
-            $ThresholdTime = $InstalledExecutable.LastWriteTime.AddMinutes($UpdateRules.LocalTimestampOffsetMinutes)
+            $ThresholdTime = $InstalledExecutable.LastWriteTime.AddMinutes($LocalTimestampOffsetMinutes)
         }
-        $IsApplicable = $UpdateRules.ForceUpdate -or $Target.Force -or $UpdatedAt -gt $ThresholdTime
+        $IsApplicable = $ForceUpdate -or $Target.Force -or $UpdatedAt -gt $ThresholdTime
         if ($IsApplicable) {
             Write-UIMessage -UIKey "SelectedAsset" -FormatArguments $App.Name, $Target.Repository -NoNewline
         } else {
@@ -400,9 +430,22 @@ function Select-ApplicableAsset {
 }
 
 function Save-Asset {
-    param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
+    param (
+        [Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets,
+        [Parameter(Mandatory)] [string]$DownloadDirectory,
+        [Parameter(Mandatory)] [int]$ConnectTimeoutSeconds,
+        [Parameter(Mandatory)] [int]$LowSpeedLimitBytesPerSecond,
+        [Parameter(Mandatory)] [int]$LowSpeedTimeSeconds
+    )
 
-    $null = Remove-DownloadDirectory
+    $CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
+    $CurlOptions = @(
+        "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
+        "--connect-timeout", $ConnectTimeoutSeconds,
+        "--speed-limit", $LowSpeedLimitBytesPerSecond,
+        "--speed-time", $LowSpeedTimeSeconds
+    )
+    $null = Remove-DownloadDirectory -DownloadDirectory $DownloadDirectory
     foreach ($UpdateAsset in $UpdateAssets) {
         $null = New-Item -ItemType Directory -Path $UpdateAsset.AppDownloadDirectory -Force
         Write-UIMessage -UIKey "DownloadItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
@@ -440,6 +483,7 @@ function Select-VerifiedAsset {
 function Expand-AssetArchive {
     param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
 
+    $TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
     foreach ($UpdateAsset in $UpdateAssets) {
         if ($UpdateAsset.Type -eq [AssetType]::Archive) {
             Write-UIMessage -UIKey "ExtractItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
@@ -456,7 +500,12 @@ function Expand-AssetArchive {
 }
 
 function Remove-InstalledItem {
-    param ([Parameter(Mandatory)] [string]$Directory)
+    param (
+        [Parameter(Mandatory)] [string]$Directory,
+        [Parameter(Mandatory)] [string]$BaseDirectory,
+        [Parameter(Mandatory)] [string]$UpdateDirectory,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$ExcludedNames
+    )
 
     try {
         $InstalledItems = @(Get-ChildItem -LiteralPath $Directory -Force -ErrorAction Stop)
@@ -464,16 +513,21 @@ function Remove-InstalledItem {
         Write-UIMessage -UIKey "RemoveFail" -FormatArguments (Split-Path -Path $Directory -Leaf), $_.Exception.Message
         return 1
     }
+    $RemoveParameters = @{
+        BaseDirectory   = $BaseDirectory
+        UpdateDirectory = $UpdateDirectory
+        ExcludedNames   = $ExcludedNames
+    }
     $FailureCount = 0
     foreach ($InstalledItem in $InstalledItems) {
         $ItemPath = $InstalledItem.FullName
         $RelativePath = $ItemPath.Substring($BaseDirectory.Length + 1)
-        if ($ItemPath -eq $UpdateDirectory -or (Test-ExcludedName -Name $InstalledItem.Name)) {
+        if ($ItemPath -eq $UpdateDirectory -or (Test-ExcludedName -Name $InstalledItem.Name -ExcludedNames $ExcludedNames)) {
             Write-UIMessage -UIKey "SkipExcluded" -FormatArguments $RelativePath
             continue
         }
         if (Test-PathUnderDirectory -Path $UpdateDirectory -Directory $ItemPath) {
-            $FailureCount += Remove-InstalledItem -Directory $ItemPath
+            $FailureCount += Remove-InstalledItem -Directory $ItemPath @RemoveParameters
             continue
         }
         try {
@@ -487,7 +541,10 @@ function Remove-InstalledItem {
 }
 
 function Install-Executable {
-    param ([Parameter(Mandatory)] [UpdateAsset]$UpdateAsset)
+    param (
+        [Parameter(Mandatory)] [UpdateAsset]$UpdateAsset,
+        [Parameter(Mandatory)] [string]$BaseDirectory
+    )
 
     $DestinationPath = Join-Path -Path $BaseDirectory -ChildPath $UpdateAsset.Asset.Name
     Move-Item -LiteralPath $UpdateAsset.DownloadFilePath -Destination $DestinationPath -Force -ErrorAction Stop
@@ -497,7 +554,10 @@ function Install-Executable {
 }
 
 function Install-ExtractedItem {
-    param ([Parameter(Mandatory)] [UpdateAsset]$UpdateAsset)
+    param (
+        [Parameter(Mandatory)] [UpdateAsset]$UpdateAsset,
+        [Parameter(Mandatory)] [string]$BaseDirectory
+    )
 
     $InstallSourceDirectory = $UpdateAsset.ExtractDirectory
     $ExtractedItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
@@ -543,6 +603,9 @@ function Test-FullUpdate {
 function Install-Asset {
     param (
         [Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets,
+        [Parameter(Mandatory)] [string]$BaseDirectory,
+        [Parameter(Mandatory)] [string]$UpdateDirectory,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$ExcludedNames,
         [switch]$FullUpdate
     )
 
@@ -550,7 +613,13 @@ function Install-Asset {
     if ($FullUpdate) {
         Write-UIMessage -UIKey "FullUpdate"
         Write-UIMessage -UIKey "RemovePreviousInstall" -FormatArguments $BaseDirectory
-        $FailureCount += Remove-InstalledItem -Directory $BaseDirectory
+        $RemoveParameters = @{
+            Directory       = $BaseDirectory
+            BaseDirectory   = $BaseDirectory
+            UpdateDirectory = $UpdateDirectory
+            ExcludedNames   = $ExcludedNames
+        }
+        $FailureCount += Remove-InstalledItem @RemoveParameters
     } else {
         Write-UIMessage -UIKey "PartialUpdate"
     }
@@ -559,10 +628,10 @@ function Install-Asset {
         try {
             if ($UpdateAsset.Type -eq [AssetType]::Executable) {
                 Write-UIMessage -UIKey "InstallExecutableItem" -FormatArguments $UpdateAsset.Asset.Name
-                Install-Executable -UpdateAsset $UpdateAsset
+                Install-Executable -UpdateAsset $UpdateAsset -BaseDirectory $BaseDirectory
             } else {
                 Write-UIMessage -UIKey "InstallArchiveItem" -FormatArguments $UpdateAsset.Asset.Name
-                Install-ExtractedItem -UpdateAsset $UpdateAsset
+                Install-ExtractedItem -UpdateAsset $UpdateAsset -BaseDirectory $BaseDirectory
             }
         } catch {
             Write-UIMessage -UIKey "InstallItemFail" -FormatArguments $_.Exception.Message
@@ -573,26 +642,33 @@ function Install-Asset {
 }
 
 function Remove-DownloadDirectory {
+    param ([Parameter(Mandatory)] [string]$DownloadDirectory)
+
     if (-not (Test-Path -LiteralPath $DownloadDirectory -PathType Container)) { return $false }
     Remove-Item -LiteralPath $DownloadDirectory -Recurse -Force
     return $true
 }
 
 function Clear-AppCache {
-    param ([switch]$FullUpdate)
+    param (
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$Directories,
+        [switch]$Clear,
+        [switch]$ClearOnPartialUpdate,
+        [switch]$FullUpdate
+    )
 
-    if (-not $Settings.AppCache.Clear) {
+    if (-not $Clear) {
         Write-UIMessage -UIKey "CacheClearOff"
         return
     }
     if (-not $FullUpdate) {
-        if (-not $Settings.AppCache.ClearOnPartialUpdate) {
+        if (-not $ClearOnPartialUpdate) {
             Write-UIMessage -UIKey "CacheClearSkipped"
             return
         }
         Write-UIMessage -UIKey "CacheClearOnPartialUpdate"
     }
-    foreach ($AppCacheDirectory in $AppCacheDirectories) {
+    foreach ($AppCacheDirectory in $Directories) {
         if (-not (Test-Path -LiteralPath $AppCacheDirectory -PathType Container)) { continue }
         $AppCacheDirectoryName = Split-Path -Path $AppCacheDirectory -Leaf
         try {
@@ -606,7 +682,16 @@ function Clear-AppCache {
 }
 
 function Invoke-Update {
-    $Apps = Get-ConfiguredApp
+    param (
+        [Parameter(Mandatory)] [PSCustomObject]$Settings,
+        [Parameter(Mandatory)] [string]$BaseDirectory,
+        [Parameter(Mandatory)] [string]$UpdateDirectory,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$AppCacheDirectories
+    )
+
+    $UpdateRules = $Settings.UpdateRules
+    $DownloadDirectory = Join-Path -Path $UpdateDirectory -ChildPath "download"
+    $Apps = Get-ConfiguredApp -AppDefinitions $Settings.Apps -BaseDirectory $BaseDirectory
     if (-not (Test-Path -LiteralPath $BaseDirectory -PathType Container)) {
         throw [UpdateException]::new("NoBaseDirectory", $BaseDirectory)
     }
@@ -621,7 +706,13 @@ function Invoke-Update {
             throw [UpdateException]::new("ProtectedCacheDirectory", $AppCacheDirectory)
         }
     }
-    if (-not (Confirm-FirstInstall -Apps $Apps)) { return }
+    $ConfirmParameters = @{
+        Apps            = $Apps
+        BaseDirectory   = $BaseDirectory
+        UpdateDirectory = $UpdateDirectory
+        ExcludedNames   = $UpdateRules.ExcludedNames
+    }
+    if (-not (Confirm-FirstInstall @ConfirmParameters)) { return }
     $ReleaseTargets = @(
         $Apps.UpdateTargets |
             Where-Object {
@@ -632,7 +723,13 @@ function Invoke-Update {
     if ($ReleaseTargets.Count -eq 0) { throw [UpdateException]::new("NoUpdateTargets") }
 
     Write-UIMessage -UIKey "StepFetchMetadata"
-    $Releases = Get-Release -Targets $ReleaseTargets
+    $ReleaseParameters = @{
+        Targets        = $ReleaseTargets
+        LatestEndpoint = $Settings.Api.LatestEndpoint
+        TagEndpoint    = $Settings.Api.TagEndpoint
+        TimeoutSeconds = $Settings.Api.TimeoutSeconds
+    }
+    $Releases = Get-Release @ReleaseParameters
     if ($Releases.Count -eq 0) { throw [UpdateException]::new("NoMetadata") }
     Write-UIMessage -UIKey "FetchedReleases"
     foreach ($Release in $Releases) {
@@ -640,9 +737,20 @@ function Invoke-Update {
     }
 
     Write-UIMessage -UIKey "StepSelectAssets"
-    $CandidateAssets = Select-CandidateAsset -Apps $Apps -Releases $Releases
+    $CandidateParameters = @{
+        Apps              = $Apps
+        Releases          = $Releases
+        AssetTypes        = $UpdateRules.AssetTypes
+        DownloadDirectory = $DownloadDirectory
+    }
+    $CandidateAssets = Select-CandidateAsset @CandidateParameters
     if ($CandidateAssets.Count -eq 0) { throw [UpdateException]::new("NoMatchedAssets") }
-    $ApplicableAssets = Select-ApplicableAsset -UpdateAssets $CandidateAssets
+    $ApplicableParameters = @{
+        UpdateAssets                = $CandidateAssets
+        LocalTimestampOffsetMinutes = $UpdateRules.LocalTimestampOffsetMinutes
+        ForceUpdate                 = $UpdateRules.ForceUpdate
+    }
+    $ApplicableAssets = Select-ApplicableAsset @ApplicableParameters
     if ($ApplicableAssets.Count -eq 0) {
         Write-UIMessage -UIKey "NoUpdateRequired"
         return
@@ -650,7 +758,14 @@ function Invoke-Update {
 
     Write-UIMessage -UIKey "StepDownload"
     try {
-        $DownloadedAssets = Save-Asset -UpdateAssets $ApplicableAssets
+        $SaveParameters = @{
+            UpdateAssets                = $ApplicableAssets
+            DownloadDirectory           = $DownloadDirectory
+            ConnectTimeoutSeconds       = $Settings.Download.ConnectTimeoutSeconds
+            LowSpeedLimitBytesPerSecond = $Settings.Download.LowSpeedLimitBytesPerSecond
+            LowSpeedTimeSeconds         = $Settings.Download.LowSpeedTimeSeconds
+        }
+        $DownloadedAssets = Save-Asset @SaveParameters
         if ($DownloadedAssets.Count -eq 0) { throw [UpdateException]::new("NoDownloadedAssets") }
         Write-UIMessage -UIKey "StepVerify"
         $VerifiedAssets = Select-VerifiedAsset -UpdateAssets $DownloadedAssets
@@ -662,17 +777,24 @@ function Invoke-Update {
         $IsFullUpdate = Test-FullUpdate -Apps $Apps -InstallableApps $InstallableAssets.App
         # A full update removes the files of all apps.
         $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
-        $AppProcesses = Get-AppProcess -Apps $AppsToStop
+        $AppProcesses = Get-AppProcess -Apps $AppsToStop -BaseDirectory $BaseDirectory
         if ($AppProcesses.Count -gt 0 -and -not (Stop-AppProcess -AppProcesses $AppProcesses)) {
             return
         }
-        $InstallFailureCount = Install-Asset -UpdateAssets $InstallableAssets -FullUpdate:$IsFullUpdate
+        $InstallParameters = @{
+            UpdateAssets    = $InstallableAssets
+            BaseDirectory   = $BaseDirectory
+            UpdateDirectory = $UpdateDirectory
+            ExcludedNames   = $UpdateRules.ExcludedNames
+            FullUpdate      = $IsFullUpdate
+        }
+        $InstallFailureCount = Install-Asset @InstallParameters
     } finally {
         Write-UIMessage -UIKey "StepRemoveDownload"
         $DownloadDirectoryName = Split-Path -Path $DownloadDirectory -Leaf
         # An exception thrown in a finally block replaces the exception being propagated.
         try {
-            if (Remove-DownloadDirectory) {
+            if (Remove-DownloadDirectory -DownloadDirectory $DownloadDirectory) {
                 Write-UIMessage -UIKey "RemovedDownloadDirectory" -FormatArguments $DownloadDirectoryName
             }
         } catch {
@@ -682,7 +804,13 @@ function Invoke-Update {
     if ($InstallFailureCount -gt 0) { throw [UpdateException]::new("InstallFail", $InstallFailureCount) }
 
     Write-UIMessage -UIKey "StepClearCache"
-    Clear-AppCache -FullUpdate:$IsFullUpdate
+    $ClearParameters = @{
+        Directories          = $AppCacheDirectories
+        Clear                = $Settings.AppCache.Clear
+        ClearOnPartialUpdate = $Settings.AppCache.ClearOnPartialUpdate
+        FullUpdate           = $IsFullUpdate
+    }
+    Clear-AppCache @ClearParameters
     if ($Settings.StartMenu.Create) {
         $StartMenuScriptPath = Join-Path -Path $PSScriptRoot -ChildPath $Settings.StartMenu.Script
         & $StartMenuScriptPath
@@ -699,18 +827,8 @@ try {
     exit 1
 }
 
-$UpdateRules = $Settings.UpdateRules
 $BaseDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.BaseDirectory
 $UpdateDirectory = Resolve-ConfiguredPath -Path $Settings.Paths.UpdateDirectory
-$DownloadDirectory = Join-Path -Path $UpdateDirectory -ChildPath "download"
-$CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
-$CurlOptions = @(
-    "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
-    "--connect-timeout", $Settings.Download.ConnectTimeoutSeconds,
-    "--speed-limit", $Settings.Download.LowSpeedLimitBytesPerSecond,
-    "--speed-time", $Settings.Download.LowSpeedTimeSeconds
-)
-$TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
 $AppCacheDirectories = @(
     foreach ($Directory in $Settings.AppCache.Directories) {
         Resolve-ConfiguredPath -Path $Directory
@@ -719,7 +837,13 @@ $AppCacheDirectories = @(
 $ProgressPreference = $Settings.ProgressPreference
 
 try {
-    Invoke-Update
+    $UpdateParameters = @{
+        Settings            = $Settings
+        BaseDirectory       = $BaseDirectory
+        UpdateDirectory     = $UpdateDirectory
+        AppCacheDirectories = $AppCacheDirectories
+    }
+    Invoke-Update @UpdateParameters
 } catch [UpdateException] {
     Write-UIMessage -UIKey $_.Exception.UIKey -FormatArguments $_.Exception.FormatArguments
     Exit-Script -Fail
