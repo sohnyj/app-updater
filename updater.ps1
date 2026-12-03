@@ -130,12 +130,14 @@ function Import-JsonFile {
     param ([Parameter(Mandatory)] [string]$FilePath)
 
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-        throw "Not found: $FilePath"
+        throw [System.IO.FileNotFoundException]::new("Not found: $FilePath", $FilePath)
     }
+    $JsonText = Get-Content -LiteralPath $FilePath -Raw -Encoding UTF8 -ErrorAction Stop
     try {
-        return Get-Content -LiteralPath $FilePath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+        return ConvertFrom-Json -InputObject $JsonText -ErrorAction Stop
     } catch {
-        throw "Failed to parse: $FilePath ($($_.Exception.Message))"
+        $Message = "Failed to parse: $FilePath ($($_.Exception.Message))"
+        throw [System.IO.InvalidDataException]::new($Message, $_.Exception)
     }
 }
 
