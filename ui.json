@@ -7,6 +7,7 @@
     "AppContinuePrompt"        : { "Template": "\n [?] Force close and continue? [y/N]: ", "Color": "Red" },
     "UserCanceled"             : { "Template": "\n [!] Canceled.", "Color": "Gray" },
     "ProcessesStopped"         : { "Template": "\n [I] Processes stopped.", "Color": "DarkCyan" },
+    "ProcessExitTimeout"       : { "Template": "\n [X] Process did not exit: {0}", "Color": "Red" },
     "NoUpdateTargets"          : { "Template": "\n [X] No update targets in settings.json.", "Color": "Red" },
     "StepFetchMetadata"        : { "Template": "\n [S] Fetching metadata...", "Color": "Yellow" },
     "ApiRateLimitFail"         : { "Template": "\n [X] GitHub API rate limit exceeded.", "Color": "Red" },

@@ -235,6 +235,13 @@ function Stop-AppProcess {
     foreach ($AppProcess in $AppProcesses) {
         Stop-Process -InputObject $AppProcess.Process -Force
     }
+    # Stop-Process returns before the process exits and releases its files.
+    $ExitTimeoutMilliseconds = 10000
+    foreach ($AppProcess in $AppProcesses) {
+        if (-not $AppProcess.Process.WaitForExit($ExitTimeoutMilliseconds)) {
+            throw [UpdateException]::new("ProcessExitTimeout", $AppProcess.App.Name)
+        }
+    }
     Write-UiMessage -UiKey "ProcessesStopped"
 }
 
