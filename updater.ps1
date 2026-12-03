@@ -112,16 +112,16 @@ class UpdateAsset {
 }
 
 class UpdateException : System.Exception {
-    [string]$UiKey
-    [object[]]$FormatArgs
+    [string]$UIKey
+    [object[]]$FormatArguments
 
-    UpdateException([string]$UiKey) : base($UiKey) {
-        $this.UiKey = $UiKey
+    UpdateException([string]$UIKey) : base($UIKey) {
+        $this.UIKey = $UIKey
     }
 
-    UpdateException([string]$UiKey, [object[]]$FormatArgs) : base($UiKey) {
-        $this.UiKey = $UiKey
-        $this.FormatArgs = $FormatArgs
+    UpdateException([string]$UIKey, [object[]]$FormatArguments) : base($UIKey) {
+        $this.UIKey = $UIKey
+        $this.FormatArguments = $FormatArguments
     }
 }
 
@@ -150,19 +150,19 @@ function Resolve-ConfiguredPath {
     return $ExpandedPath.TrimEnd($Separators)
 }
 
-function Write-UiMessage {
+function Write-UIMessage {
     param (
-        [Parameter(Mandatory)] [string]$UiKey,
-        [object[]]$FormatArgs,
+        [Parameter(Mandatory)] [string]$UIKey,
+        [object[]]$FormatArguments,
         [switch]$NoNewline
     )
 
-    $UiTemplate = $UiTemplates.$UiKey
-    $DisplayText = $UiTemplate.Template
-    if ($FormatArgs.Count -gt 0) {
-        $DisplayText = $DisplayText -f $FormatArgs
+    $UITemplate = $UITemplates.$UIKey
+    $DisplayText = $UITemplate.Template
+    if ($FormatArguments.Count -gt 0) {
+        $DisplayText = $DisplayText -f $FormatArguments
     }
-    Write-Host $DisplayText -ForegroundColor $UiTemplate.Color -NoNewline:$NoNewline
+    Write-Host $DisplayText -ForegroundColor $UITemplate.Color -NoNewline:$NoNewline
 }
 
 function Exit-Script {
@@ -175,7 +175,7 @@ function Exit-Script {
         $ExitCode = 1
     }
     $ExitSound.Play()
-    Write-UiMessage -UiKey "PressEnterExit"
+    Write-UIMessage -UIKey "PressEnterExit"
     $null = Read-Host
     exit $ExitCode
 }
@@ -234,13 +234,13 @@ function Confirm-FirstInstall {
     )
     if ($UnknownItems.Count -eq 0) { return $true }
     [System.Media.SystemSounds]::Beep.Play()
-    Write-UiMessage -UiKey "UnknownItems" -FormatArgs $BaseDirectory
+    Write-UIMessage -UIKey "UnknownItems" -FormatArguments $BaseDirectory
     foreach ($UnknownItem in $UnknownItems) {
-        Write-UiMessage -UiKey "UnknownItem" -FormatArgs $UnknownItem.Name
+        Write-UIMessage -UIKey "UnknownItem" -FormatArguments $UnknownItem.Name
     }
-    Write-UiMessage -UiKey "RemoveUnknownPrompt" -NoNewline
+    Write-UIMessage -UIKey "RemoveUnknownPrompt" -NoNewline
     if ((Read-Host) -notmatch "^y$") {
-        Write-UiMessage -UiKey "UserCanceled"
+        Write-UIMessage -UIKey "UserCanceled"
         return $false
     }
     return $true
@@ -262,13 +262,13 @@ function Stop-AppProcess {
     param ([Parameter(Mandatory)] [AppProcess[]]$AppProcesses)
 
     [System.Media.SystemSounds]::Beep.Play()
-    Write-UiMessage -UiKey "AppRunning"
+    Write-UIMessage -UIKey "AppRunning"
     foreach ($AppProcess in $AppProcesses) {
-        Write-UiMessage -UiKey "AppRunningItem" -FormatArgs $AppProcess.App.Name
+        Write-UIMessage -UIKey "AppRunningItem" -FormatArguments $AppProcess.App.Name
     }
-    Write-UiMessage -UiKey "AppContinuePrompt" -NoNewline
+    Write-UIMessage -UIKey "AppContinuePrompt" -NoNewline
     if ((Read-Host) -notmatch "^y$") {
-        Write-UiMessage -UiKey "UserCanceled"
+        Write-UIMessage -UIKey "UserCanceled"
         return $false
     }
     foreach ($AppProcess in $AppProcesses) {
@@ -281,7 +281,7 @@ function Stop-AppProcess {
             throw [UpdateException]::new("ProcessExitTimeout", $AppProcess.App.Name)
         }
     }
-    Write-UiMessage -UiKey "ProcessesStopped"
+    Write-UIMessage -UIKey "ProcessesStopped"
     return $true
 }
 
@@ -312,7 +312,7 @@ function Get-Release {
                 throw [UpdateException]::new("ApiRateLimitFail")
             }
             $Reason = $_.Exception.GetBaseException().Message
-            Write-UiMessage -UiKey "ApiRequestFail" -FormatArgs $Target.Repository, $Target.Tag, $Reason
+            Write-UIMessage -UIKey "ApiRequestFail" -FormatArguments $Target.Repository, $Target.Tag, $Reason
             continue
         }
         [Release]::new($Target.Repository, $Target.Tag, $ApiRelease)
@@ -340,11 +340,11 @@ function Select-CandidateAsset {
         $MatchedAssets = @(
             foreach ($Target in $App.UpdateTargets) {
                 if ([string]::IsNullOrWhiteSpace($Target.AssetFilter)) {
-                    Write-UiMessage -UiKey "EmptyAssetFilter" -FormatArgs $Target.Repository, $App.Name
+                    Write-UIMessage -UIKey "EmptyAssetFilter" -FormatArguments $Target.Repository, $App.Name
                     continue
                 }
                 if ([string]::IsNullOrWhiteSpace($Target.Tag)) {
-                    Write-UiMessage -UiKey "EmptyReleaseTag" -FormatArgs $Target.Repository, $App.Name
+                    Write-UIMessage -UIKey "EmptyReleaseTag" -FormatArguments $Target.Repository, $App.Name
                     continue
                 }
                 $Release = $Releases | Where-Object {
@@ -360,15 +360,15 @@ function Select-CandidateAsset {
                     }
                 )
                 if ($TargetAssets.Count -eq 0) {
-                    Write-UiMessage -UiKey "NoTargetAsset" -FormatArgs $Target.Repository, $Target.AssetFilter
+                    Write-UIMessage -UIKey "NoTargetAsset" -FormatArguments $Target.Repository, $Target.AssetFilter
                 }
                 $TargetAssets
             }
         )
         if ($MatchedAssets.Count -eq 0) { continue }
         $PreferredAssets = @($MatchedAssets | Where-Object { $_.Target.Preferred })
-        $EligibleAssets = if ($PreferredAssets.Count -gt 0) { $PreferredAssets } else { $MatchedAssets }
-        $EligibleAssets | Sort-Object -Property { $_.Asset.UpdatedAt } -Descending | Select-Object -First 1
+        $CandidateAssets = if ($PreferredAssets.Count -gt 0) { $PreferredAssets } else { $MatchedAssets }
+        $CandidateAssets | Sort-Object -Property { $_.Asset.UpdatedAt } -Descending | Select-Object -First 1
     }
 }
 
@@ -386,15 +386,15 @@ function Select-ApplicableAsset {
         }
         $IsApplicable = $UpdateRules.ForceUpdate -or $Target.Force -or $UpdatedAt -gt $ThresholdTime
         if ($IsApplicable) {
-            Write-UiMessage -UiKey "SelectedAsset" -FormatArgs $App.Name, $Target.Repository -NoNewline
+            Write-UIMessage -UIKey "SelectedAsset" -FormatArguments $App.Name, $Target.Repository -NoNewline
         } else {
-            Write-UiMessage -UiKey "NoNewerAsset" -FormatArgs $Target.Repository, $UpdatedAt -NoNewline
+            Write-UIMessage -UIKey "NoNewerAsset" -FormatArguments $Target.Repository, $UpdatedAt -NoNewline
         }
-        if ($Target.Preferred) { Write-UiMessage -UiKey "PreferredLabel" -NoNewline }
-        if ($Target.Force) { Write-UiMessage -UiKey "ForceLabel" -NoNewline }
-        Write-UiMessage -UiKey "EndLine"
+        if ($Target.Preferred) { Write-UIMessage -UIKey "PreferredLabel" -NoNewline }
+        if ($Target.Force) { Write-UIMessage -UIKey "ForceLabel" -NoNewline }
+        Write-UIMessage -UIKey "EndLine"
         if (-not $IsApplicable) { continue }
-        Write-UiMessage -UiKey "SelectedAssetItem" -FormatArgs $UpdateAsset.Asset.Name, $UpdatedAt
+        Write-UIMessage -UIKey "SelectedAssetItem" -FormatArguments $UpdateAsset.Asset.Name, $UpdatedAt
         $UpdateAsset
     }
 }
@@ -405,14 +405,14 @@ function Save-Asset {
     $null = Remove-DownloadDirectory
     foreach ($UpdateAsset in $UpdateAssets) {
         $null = New-Item -ItemType Directory -Path $UpdateAsset.AppDownloadDirectory -Force
-        Write-UiMessage -UiKey "DownloadItem" -FormatArgs $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
+        Write-UIMessage -UIKey "DownloadItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
         $CurlErrorMessage = & $CurlExecutablePath @CurlOptions --output $UpdateAsset.DownloadFilePath $UpdateAsset.Asset.DownloadUrl
         if ($LASTEXITCODE -ne 0) {
-            Write-UiMessage -UiKey "StatusFail"
-            Write-UiMessage -UiKey "DownloadFail" -FormatArgs "$CurlErrorMessage"
+            Write-UIMessage -UIKey "StatusFail"
+            Write-UIMessage -UIKey "DownloadFail" -FormatArguments "$CurlErrorMessage"
             continue
         }
-        Write-UiMessage -UiKey "StatusOk"
+        Write-UIMessage -UIKey "StatusOk"
         $UpdateAsset
     }
 }
@@ -421,16 +421,16 @@ function Select-VerifiedAsset {
     param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
 
     foreach ($UpdateAsset in $UpdateAssets) {
-        Write-UiMessage -UiKey "VerifyItem" -FormatArgs $UpdateAsset.App.Name, $UpdateAsset.Asset.Name
+        Write-UIMessage -UIKey "VerifyItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name
         $FileHash = Get-FileHash -LiteralPath $UpdateAsset.DownloadFilePath -Algorithm SHA256
         $CalculatedDigest = "sha256:$($FileHash.Hash.ToLowerInvariant())"
-        Write-UiMessage -UiKey "VerifyItemDigest" -FormatArgs $CalculatedDigest -NoNewline
+        Write-UIMessage -UIKey "VerifyItemDigest" -FormatArguments $CalculatedDigest -NoNewline
         if ([string]::IsNullOrEmpty($UpdateAsset.Asset.Digest)) {
-            Write-UiMessage -UiKey "DigestNotProvided"
+            Write-UIMessage -UIKey "DigestNotProvided"
         } elseif ($CalculatedDigest -eq $UpdateAsset.Asset.Digest) {
-            Write-UiMessage -UiKey "DigestMatch"
+            Write-UIMessage -UIKey "DigestMatch"
         } else {
-            Write-UiMessage -UiKey "DigestMismatch"
+            Write-UIMessage -UIKey "DigestMismatch"
             continue
         }
         $UpdateAsset
@@ -442,26 +442,26 @@ function Expand-AssetArchive {
 
     foreach ($UpdateAsset in $UpdateAssets) {
         if ($UpdateAsset.Type -eq [AssetType]::Archive) {
-            Write-UiMessage -UiKey "ExtractItem" -FormatArgs $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
+            Write-UIMessage -UIKey "ExtractItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
             $null = New-Item -ItemType Directory -Path $UpdateAsset.ExtractDirectory -Force
             $null = & $TarExecutablePath -x -f $UpdateAsset.DownloadFilePath -C $UpdateAsset.ExtractDirectory
             if ($LASTEXITCODE -ne 0) {
-                Write-UiMessage -UiKey "StatusFail"
+                Write-UIMessage -UIKey "StatusFail"
                 continue
             }
-            Write-UiMessage -UiKey "StatusOk"
+            Write-UIMessage -UIKey "StatusOk"
         }
         $UpdateAsset
     }
 }
 
-function Remove-InstalledContent {
+function Remove-InstalledItem {
     param ([Parameter(Mandatory)] [string]$Directory)
 
     try {
         $InstalledItems = @(Get-ChildItem -LiteralPath $Directory -Force -ErrorAction Stop)
     } catch {
-        Write-UiMessage -UiKey "RemoveFail" -FormatArgs (Split-Path -Path $Directory -Leaf), $_.Exception.Message
+        Write-UIMessage -UIKey "RemoveFail" -FormatArguments (Split-Path -Path $Directory -Leaf), $_.Exception.Message
         return 1
     }
     $FailureCount = 0
@@ -469,17 +469,17 @@ function Remove-InstalledContent {
         $ItemPath = $InstalledItem.FullName
         $RelativePath = $ItemPath.Substring($BaseDirectory.Length + 1)
         if ($ItemPath -eq $UpdateDirectory -or (Test-ExcludedName -Name $InstalledItem.Name)) {
-            Write-UiMessage -UiKey "SkipExcluded" -FormatArgs $RelativePath
+            Write-UIMessage -UIKey "SkipExcluded" -FormatArguments $RelativePath
             continue
         }
         if (Test-PathUnderDirectory -Path $UpdateDirectory -Directory $ItemPath) {
-            $FailureCount += Remove-InstalledContent -Directory $ItemPath
+            $FailureCount += Remove-InstalledItem -Directory $ItemPath
             continue
         }
         try {
             Remove-Item -LiteralPath $ItemPath -Recurse -Force -ErrorAction Stop
         } catch {
-            Write-UiMessage -UiKey "RemoveFail" -FormatArgs $RelativePath, $_.Exception.Message
+            Write-UIMessage -UIKey "RemoveFail" -FormatArguments $RelativePath, $_.Exception.Message
             $FailureCount++
         }
     }
@@ -491,12 +491,12 @@ function Install-Executable {
 
     $DestinationPath = Join-Path -Path $BaseDirectory -ChildPath $UpdateAsset.Asset.Name
     Move-Item -LiteralPath $UpdateAsset.DownloadFilePath -Destination $DestinationPath -Force -ErrorAction Stop
-    Write-UiMessage -UiKey "Moved" -FormatArgs $UpdateAsset.Asset.Name
+    Write-UIMessage -UIKey "Moved" -FormatArguments $UpdateAsset.Asset.Name
     (Get-Item -LiteralPath $DestinationPath -ErrorAction Stop).LastWriteTime = $UpdateAsset.Asset.UpdatedAt
-    Write-UiMessage -UiKey "TimestampSet" -FormatArgs $UpdateAsset.Asset.UpdatedAt
+    Write-UIMessage -UIKey "TimestampSet" -FormatArguments $UpdateAsset.Asset.UpdatedAt
 }
 
-function Install-ExtractedContent {
+function Install-ExtractedItem {
     param ([Parameter(Mandatory)] [UpdateAsset]$UpdateAsset)
 
     $InstallSourceDirectory = $UpdateAsset.ExtractDirectory
@@ -507,14 +507,14 @@ function Install-ExtractedContent {
 
     $InstallFilters = $UpdateAsset.App.InstallFilters
     if ($InstallFilters.Count -gt 0) {
-        $MovedUiKey = "MovedFiltered"
+        $MovedUIKey = "MovedFiltered"
         $InstallItems = @(
             foreach ($InstallFilter in $InstallFilters) {
                 Get-ChildItem -LiteralPath $InstallSourceDirectory -Filter $InstallFilter
             }
         )
     } else {
-        $MovedUiKey = "MovedFullStructure"
+        $MovedUIKey = "MovedFullStructure"
         $InstallItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
     }
     foreach ($InstallItem in $InstallItems) {
@@ -523,7 +523,7 @@ function Install-ExtractedContent {
             Remove-Item -LiteralPath $DestinationPath -Recurse -Force -ErrorAction Stop
         }
         Move-Item -LiteralPath $InstallItem.FullName -Destination $DestinationPath -Force -ErrorAction Stop
-        Write-UiMessage -UiKey $MovedUiKey -FormatArgs $InstallItem.Name
+        Write-UIMessage -UIKey $MovedUIKey -FormatArguments $InstallItem.Name
     }
 }
 
@@ -548,24 +548,24 @@ function Install-Asset {
 
     $FailureCount = 0
     if ($FullUpdate) {
-        Write-UiMessage -UiKey "FullUpdate"
-        Write-UiMessage -UiKey "RemovePreviousInstall" -FormatArgs $BaseDirectory
-        $FailureCount += Remove-InstalledContent -Directory $BaseDirectory
+        Write-UIMessage -UIKey "FullUpdate"
+        Write-UIMessage -UIKey "RemovePreviousInstall" -FormatArguments $BaseDirectory
+        $FailureCount += Remove-InstalledItem -Directory $BaseDirectory
     } else {
-        Write-UiMessage -UiKey "PartialUpdate"
+        Write-UIMessage -UIKey "PartialUpdate"
     }
-    Write-UiMessage -UiKey "InstallAssets"
+    Write-UIMessage -UIKey "InstallAssets"
     foreach ($UpdateAsset in $UpdateAssets) {
         try {
             if ($UpdateAsset.Type -eq [AssetType]::Executable) {
-                Write-UiMessage -UiKey "InstallExecutableItem" -FormatArgs $UpdateAsset.Asset.Name
+                Write-UIMessage -UIKey "InstallExecutableItem" -FormatArguments $UpdateAsset.Asset.Name
                 Install-Executable -UpdateAsset $UpdateAsset
             } else {
-                Write-UiMessage -UiKey "InstallArchiveItem" -FormatArgs $UpdateAsset.Asset.Name
-                Install-ExtractedContent -UpdateAsset $UpdateAsset
+                Write-UIMessage -UIKey "InstallArchiveItem" -FormatArguments $UpdateAsset.Asset.Name
+                Install-ExtractedItem -UpdateAsset $UpdateAsset
             }
         } catch {
-            Write-UiMessage -UiKey "InstallItemFail" -FormatArgs $_.Exception.Message
+            Write-UIMessage -UIKey "InstallItemFail" -FormatArguments $_.Exception.Message
             $FailureCount++
         }
     }
@@ -582,15 +582,15 @@ function Clear-AppCache {
     param ([switch]$FullUpdate)
 
     if (-not $Settings.AppCache.Clear) {
-        Write-UiMessage -UiKey "CacheClearOff"
+        Write-UIMessage -UIKey "CacheClearOff"
         return
     }
     if (-not $FullUpdate) {
         if (-not $Settings.AppCache.ClearOnPartialUpdate) {
-            Write-UiMessage -UiKey "CacheClearSkipped"
+            Write-UIMessage -UIKey "CacheClearSkipped"
             return
         }
-        Write-UiMessage -UiKey "CacheClearOnPartialUpdate"
+        Write-UIMessage -UIKey "CacheClearOnPartialUpdate"
     }
     foreach ($AppCacheDirectory in $AppCacheDirectories) {
         if (-not (Test-Path -LiteralPath $AppCacheDirectory -PathType Container)) { continue }
@@ -598,10 +598,10 @@ function Clear-AppCache {
         try {
             Get-ChildItem -LiteralPath $AppCacheDirectory -Force | Remove-Item -Recurse -Force
         } catch {
-            Write-UiMessage -UiKey "CacheClearFail" -FormatArgs $AppCacheDirectoryName, $_.Exception.Message
+            Write-UIMessage -UIKey "CacheClearFail" -FormatArguments $AppCacheDirectoryName, $_.Exception.Message
             continue
         }
-        Write-UiMessage -UiKey "CacheCleared" -FormatArgs $AppCacheDirectoryName
+        Write-UIMessage -UIKey "CacheCleared" -FormatArguments $AppCacheDirectoryName
     }
 }
 
@@ -631,34 +631,34 @@ function Invoke-Update {
     )
     if ($ReleaseTargets.Count -eq 0) { throw [UpdateException]::new("NoUpdateTargets") }
 
-    Write-UiMessage -UiKey "StepFetchMetadata"
+    Write-UIMessage -UIKey "StepFetchMetadata"
     $Releases = Get-Release -Targets $ReleaseTargets
     if ($Releases.Count -eq 0) { throw [UpdateException]::new("NoMetadata") }
-    Write-UiMessage -UiKey "FetchedReleases"
+    Write-UIMessage -UIKey "FetchedReleases"
     foreach ($Release in $Releases) {
-        Write-UiMessage -UiKey "FetchedReleaseItem" -FormatArgs $Release.Repository, $Release.Tag
+        Write-UIMessage -UIKey "FetchedReleaseItem" -FormatArguments $Release.Repository, $Release.Tag
     }
 
-    Write-UiMessage -UiKey "StepSelectAssets"
+    Write-UIMessage -UIKey "StepSelectAssets"
     $CandidateAssets = Select-CandidateAsset -Apps $Apps -Releases $Releases
     if ($CandidateAssets.Count -eq 0) { throw [UpdateException]::new("NoMatchedAssets") }
     $ApplicableAssets = Select-ApplicableAsset -UpdateAssets $CandidateAssets
     if ($ApplicableAssets.Count -eq 0) {
-        Write-UiMessage -UiKey "NoUpdateRequired"
+        Write-UIMessage -UIKey "NoUpdateRequired"
         return
     }
 
-    Write-UiMessage -UiKey "StepDownload"
+    Write-UIMessage -UIKey "StepDownload"
     try {
         $DownloadedAssets = Save-Asset -UpdateAssets $ApplicableAssets
         if ($DownloadedAssets.Count -eq 0) { throw [UpdateException]::new("NoDownloadedAssets") }
-        Write-UiMessage -UiKey "StepVerify"
+        Write-UIMessage -UIKey "StepVerify"
         $VerifiedAssets = Select-VerifiedAsset -UpdateAssets $DownloadedAssets
         if ($VerifiedAssets.Count -eq 0) { throw [UpdateException]::new("NoVerifiedAssets") }
-        Write-UiMessage -UiKey "StepExtract"
+        Write-UIMessage -UIKey "StepExtract"
         $InstallableAssets = Expand-AssetArchive -UpdateAssets $VerifiedAssets
         if ($InstallableAssets.Count -eq 0) { throw [UpdateException]::new("NoExtractedAssets") }
-        Write-UiMessage -UiKey "StepInstall"
+        Write-UIMessage -UIKey "StepInstall"
         $IsFullUpdate = Test-FullUpdate -Apps $Apps -InstallableApps $InstallableAssets.App
         # A full update removes the files of all apps.
         $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
@@ -668,31 +668,31 @@ function Invoke-Update {
         }
         $InstallFailureCount = Install-Asset -UpdateAssets $InstallableAssets -FullUpdate:$IsFullUpdate
     } finally {
-        Write-UiMessage -UiKey "StepRemoveDownload"
+        Write-UIMessage -UIKey "StepRemoveDownload"
         $DownloadDirectoryName = Split-Path -Path $DownloadDirectory -Leaf
         # An exception thrown in a finally block replaces the exception being propagated.
         try {
             if (Remove-DownloadDirectory) {
-                Write-UiMessage -UiKey "RemovedDownloadDirectory" -FormatArgs $DownloadDirectoryName
+                Write-UIMessage -UIKey "RemovedDownloadDirectory" -FormatArguments $DownloadDirectoryName
             }
         } catch {
-            Write-UiMessage -UiKey "RemoveDownloadFail" -FormatArgs $DownloadDirectoryName, $_.Exception.Message
+            Write-UIMessage -UIKey "RemoveDownloadFail" -FormatArguments $DownloadDirectoryName, $_.Exception.Message
         }
     }
     if ($InstallFailureCount -gt 0) { throw [UpdateException]::new("InstallFail", $InstallFailureCount) }
 
-    Write-UiMessage -UiKey "StepClearCache"
+    Write-UIMessage -UIKey "StepClearCache"
     Clear-AppCache -FullUpdate:$IsFullUpdate
     if ($Settings.StartMenu.Create) {
         $StartMenuScriptPath = Join-Path -Path $PSScriptRoot -ChildPath $Settings.StartMenu.Script
         & $StartMenuScriptPath
     }
-    Write-UiMessage -UiKey "RunCompleted"
+    Write-UIMessage -UIKey "RunCompleted"
 }
 
 try {
     $Settings = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "settings.json")
-    $UiTemplates = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "ui.json")
+    $UITemplates = Import-JsonFile -FilePath (Join-Path -Path $PSScriptRoot -ChildPath "ui.json")
 } catch {
     Write-Host " [X] $($_.Exception.Message)" -ForegroundColor Red
     $null = Read-Host
@@ -721,11 +721,11 @@ $ProgressPreference = $Settings.ProgressPreference
 try {
     Invoke-Update
 } catch [UpdateException] {
-    Write-UiMessage -UiKey $_.Exception.UiKey -FormatArgs $_.Exception.FormatArgs
+    Write-UIMessage -UIKey $_.Exception.UIKey -FormatArguments $_.Exception.FormatArguments
     Exit-Script -Fail
 } catch {
     $ScriptFileName = [System.IO.Path]::GetFileName($_.InvocationInfo.ScriptName)
-    Write-UiMessage -UiKey "UnexpectedFail" -FormatArgs $_.Exception.Message, $ScriptFileName, $_.InvocationInfo.ScriptLineNumber
+    Write-UIMessage -UIKey "UnexpectedFail" -FormatArguments $_.Exception.Message, $ScriptFileName, $_.InvocationInfo.ScriptLineNumber
     Exit-Script -Fail
 }
 Exit-Script
