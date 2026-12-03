@@ -230,7 +230,8 @@ function Stop-AppProcess {
     }
     Write-UiMessage -UiKey "AppContinuePrompt" -NoNewline
     if ((Read-Host) -notmatch "^y$") {
-        throw [UpdateException]::new("UserCanceled")
+        Write-UiMessage -UiKey "UserCanceled"
+        return $false
     }
     foreach ($AppProcess in $AppProcesses) {
         Stop-Process -InputObject $AppProcess.Process -Force
@@ -243,6 +244,7 @@ function Stop-AppProcess {
         }
     }
     Write-UiMessage -UiKey "ProcessesStopped"
+    return $true
 }
 
 function Test-RateLimitResponse {
@@ -608,8 +610,8 @@ function Invoke-Update {
         # A full update removes the files of all apps.
         $AppsToStop = if ($IsFullUpdate) { $Apps } else { $InstallableAssets.App }
         $AppProcesses = Get-AppProcess -Apps $AppsToStop
-        if ($AppProcesses.Count -gt 0) {
-            Stop-AppProcess -AppProcesses $AppProcesses
+        if ($AppProcesses.Count -gt 0 -and -not (Stop-AppProcess -AppProcesses $AppProcesses)) {
+            return
         }
         $InstallFailureCount = Install-Asset -UpdateAssets $InstallableAssets -FullUpdate:$IsFullUpdate
     } finally {
