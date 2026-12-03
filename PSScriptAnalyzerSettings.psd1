@@ -2,7 +2,7 @@
     ExcludeRules = @(
         # Colored console output is the intended user interface.
         'PSAvoidUsingWriteHost',
-        # Internal script functions; -WhatIf and -Confirm are not offered.
+        # Internal functions do not support -WhatIf or -Confirm.
         'PSUseShouldProcessForStateChangingFunctions'
     )
 
@@ -51,7 +51,6 @@
             Enable = $true
         }
 
-        # Compatibility: Windows PowerShell 5.1
         PSUseCompatibleSyntax      = @{
             Enable         = $true
             TargetVersions = @('5.1')
