@@ -126,7 +126,6 @@ One asset is installed per app: the most recently updated asset among the matche
 | `AppCache.Directories` | Cache directories emptied after update |
 | `StartMenu.Create` | Run the Start Menu script after a successful update |
 | `StartMenu.Script` | Script file name, resolved beside the updater |
-| `ErrorActionPreference` | PowerShell error handling (`Continue` / `Stop`) |
 | `ProgressPreference` | PowerShell progress bar visibility for the metadata request (`SilentlyContinue` to hide) |
 
 ## License

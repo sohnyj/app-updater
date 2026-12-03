@@ -56,6 +56,5 @@
         "Create": false,
         "Script": "startmenu.ps1"
     },
-    "ErrorActionPreference": "Continue",
     "ProgressPreference": "SilentlyContinue"
 }

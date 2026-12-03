@@ -1,5 +1,7 @@
 #Requires -Version 5.1
 
+$ErrorActionPreference = "Stop"
+
 # Data Model
 enum AssetType {
     Executable
@@ -597,8 +599,14 @@ function Clear-AppCache {
     }
     foreach ($AppCacheDirectory in $AppCacheDirectories) {
         if (-not (Test-Path -LiteralPath $AppCacheDirectory -PathType Container)) { continue }
-        Get-ChildItem -LiteralPath $AppCacheDirectory -Force | Remove-Item -Recurse -Force
-        Write-UiMessage -UiKey "CacheCleared" -FormatArgs (Split-Path -Path $AppCacheDirectory -Leaf)
+        $AppCacheDirectoryName = Split-Path -Path $AppCacheDirectory -Leaf
+        try {
+            Get-ChildItem -LiteralPath $AppCacheDirectory -Force | Remove-Item -Recurse -Force
+        } catch {
+            Write-UiMessage -UiKey "CacheClearFail" -FormatArgs $AppCacheDirectoryName, $_.Exception.Message
+            continue
+        }
+        Write-UiMessage -UiKey "CacheCleared" -FormatArgs $AppCacheDirectoryName
     }
 }
 
@@ -666,9 +674,14 @@ function Invoke-Update {
         $InstallFailureCount = Install-Asset -UpdateAssets $InstallableAssets -FullUpdate:$IsFullUpdate
     } finally {
         Write-UiMessage -UiKey "StepRemoveDownload"
-        if (Remove-DownloadDirectory) {
-            $DownloadDirectoryName = Split-Path -Path $DownloadDirectory -Leaf
-            Write-UiMessage -UiKey "RemovedDownloadDirectory" -FormatArgs $DownloadDirectoryName
+        $DownloadDirectoryName = Split-Path -Path $DownloadDirectory -Leaf
+        # An exception thrown in a finally block replaces the exception being propagated.
+        try {
+            if (Remove-DownloadDirectory) {
+                Write-UiMessage -UiKey "RemovedDownloadDirectory" -FormatArgs $DownloadDirectoryName
+            }
+        } catch {
+            Write-UiMessage -UiKey "RemoveDownloadFail" -FormatArgs $DownloadDirectoryName, $_.Exception.Message
         }
     }
     if ($InstallFailureCount -gt 0) { throw [UpdateException]::new("InstallFail", $InstallFailureCount) }
@@ -709,7 +722,6 @@ $AppCacheDirectories = @(
         Resolve-ConfiguredPath -Path $Directory
     }
 )
-$ErrorActionPreference = $Settings.ErrorActionPreference
 $ProgressPreference = $Settings.ProgressPreference
 
 try {
