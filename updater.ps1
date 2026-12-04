@@ -36,12 +36,12 @@ class App {
     [string[]]$InstallFilters
     [UpdateTarget[]]$UpdateTargets
 
-    App([string]$Name, [PSCustomObject]$Definition, [string]$BaseDirectory) {
+    App([string]$Name, [PSCustomObject]$Definition, [string]$BaseDirectory, [UpdateTarget[]]$UpdateTargets) {
         $this.Name = $Name
         $this.ExecutablePath = Join-Path -Path $BaseDirectory -ChildPath $Definition.Executable
         $this.ProcessName = [System.IO.Path]::GetFileNameWithoutExtension($Definition.Executable)
         $this.InstallFilters = $Definition.InstallFilters
-        $this.UpdateTargets = @(foreach ($Target in $Definition.UpdateTargets) { [UpdateTarget]::new($Target) })
+        $this.UpdateTargets = $UpdateTargets
     }
 }
 
@@ -221,10 +221,30 @@ function Get-ConfiguredApp {
     )
 
     foreach ($AppProperty in $AppDefinitions.PSObject.Properties) {
-        if ([string]::IsNullOrWhiteSpace($AppProperty.Value.Executable)) {
-            throw [UpdateException]::new("NoExecutable", $AppProperty.Name)
+        $AppName = $AppProperty.Name
+        $Definition = $AppProperty.Value
+        if ([string]::IsNullOrWhiteSpace($Definition.Executable)) {
+            throw [UpdateException]::new("NoExecutable", $AppName)
         }
-        [App]::new($AppProperty.Name, $AppProperty.Value, $BaseDirectory)
+        $UpdateTargets = @(
+            foreach ($TargetDefinition in $Definition.UpdateTargets) {
+                $Repository = $TargetDefinition.Repository
+                if ([string]::IsNullOrWhiteSpace($Repository)) {
+                    Write-UIMessage -UIKey "EmptyRepository" -FormatArguments $AppName
+                    continue
+                }
+                if ([string]::IsNullOrWhiteSpace($TargetDefinition.Tag)) {
+                    Write-UIMessage -UIKey "EmptyReleaseTag" -FormatArguments $Repository, $AppName
+                    continue
+                }
+                if ([string]::IsNullOrWhiteSpace($TargetDefinition.AssetFilter)) {
+                    Write-UIMessage -UIKey "EmptyAssetFilter" -FormatArguments $Repository, $AppName
+                    continue
+                }
+                [UpdateTarget]::new($TargetDefinition)
+            }
+        )
+        [App]::new($AppName, $Definition, $BaseDirectory, $UpdateTargets)
     }
 }
 
@@ -365,14 +385,6 @@ function Select-CandidateAsset {
     foreach ($App in $Apps) {
         $MatchedAssets = @(
             foreach ($Target in $App.UpdateTargets) {
-                if ([string]::IsNullOrWhiteSpace($Target.AssetFilter)) {
-                    Write-UIMessage -UIKey "EmptyAssetFilter" -FormatArguments $Target.Repository, $App.Name
-                    continue
-                }
-                if ([string]::IsNullOrWhiteSpace($Target.Tag)) {
-                    Write-UIMessage -UIKey "EmptyReleaseTag" -FormatArguments $Target.Repository, $App.Name
-                    continue
-                }
                 $Release = $Releases | Where-Object {
                     $_.Repository -eq $Target.Repository -and $_.Tag -eq $Target.Tag
                 }
@@ -713,13 +725,7 @@ function Invoke-Update {
         ExcludedNames   = $UpdateRules.ExcludedNames
     }
     if (-not (Confirm-FirstInstall @ConfirmParameters)) { return }
-    $ReleaseTargets = @(
-        $Apps.UpdateTargets |
-            Where-Object {
-                -not [string]::IsNullOrWhiteSpace($_.Repository) -and -not [string]::IsNullOrWhiteSpace($_.Tag)
-            } |
-            Sort-Object -Property Repository, Tag -Unique
-    )
+    $ReleaseTargets = @($Apps.UpdateTargets | Sort-Object -Property Repository, Tag -Unique)
     if ($ReleaseTargets.Count -eq 0) { throw [UpdateException]::new("NoUpdateTargets") }
 
     Write-UIMessage -UIKey "StepFetchMetadata"

@@ -1,5 +1,8 @@
 {
     "NoExecutable"             : { "Template": "\n [X] Executable not configured: {0}", "Color": "Red" },
+    "EmptyRepository"          : { "Template": "\n [!] Skipped (empty repository): {0}", "Color": "Yellow" },
+    "EmptyReleaseTag"          : { "Template": "\n [!] Skipped (empty tag): {0} ({1})", "Color": "Yellow" },
+    "EmptyAssetFilter"         : { "Template": "\n [!] Skipped (empty asset filter): {0} ({1})", "Color": "Yellow" },
     "NoBaseDirectory"          : { "Template": "\n [X] Base directory not found: {0}", "Color": "Red" },
     "NoUpdateDirectory"        : { "Template": "\n [X] Update directory not found: {0}", "Color": "Red" },
     "ProtectedBaseDirectory"   : { "Template": "\n [X] Base directory is a protected path: {0}", "Color": "Red" },
@@ -21,8 +24,6 @@
     "FetchedReleases"          : { "Template": "     [I] Releases:", "Color": "Gray" },
     "FetchedReleaseItem"       : { "Template": "         - {0}@{1}", "Color": "White" },
     "StepSelectAssets"         : { "Template": "\n [S] Selecting assets...", "Color": "Yellow" },
-    "EmptyAssetFilter"         : { "Template": "     [!] Skipped (empty asset filter): {0} ({1})", "Color": "DarkYellow" },
-    "EmptyReleaseTag"          : { "Template": "     [!] Skipped (empty tag): {0} ({1})", "Color": "DarkYellow" },
     "NoTargetAsset"            : { "Template": "     [X] Asset not found: {0} ({1})", "Color": "Red" },
     "NoMatchedAssets"          : { "Template": "\n [X] No asset matched.", "Color": "Red" },
     "SelectedAsset"            : { "Template": "     [I] Selected {0}: {1}", "Color": "Cyan" },
