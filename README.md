@@ -37,7 +37,7 @@ With no local executable, date comparison is skipped and the release named by `T
 3. **Select assets**: one per app, asset update dates against local timestamps
 4. **Download**: fetch selected assets with `curl.exe`
 5. **Verify**: compare the SHA256 hash with `digest`. An asset whose hash does not match is skipped. `[NONE]` is shown when `digest` is absent.
-6. **Extract**: unpack archives in the temp directory
+6. **Extract**: unpack archives with `tar.exe` in the download directory
 7. **Install**: stop running apps that the installation replaces, remove the previous installation if full, then move files in
 8. **Cleanup**: remove the download directory, optionally clear cache
 
@@ -62,7 +62,7 @@ One asset is installed per app: the most recently updated asset among the matche
 ## settings.json
 
 > [!CAUTION]
-> A full update deletes everything in `BaseDirectory` except `UpdateDirectory` and `ExcludedNames` matches. `AppCache.Clear` also wipes `AppCache.Directories`. ***Incorrect paths may cause data loss.***
+> A full update deletes everything in `BaseDirectory` except `UpdateDirectory` and `ExcludedNames` matches. `AppCache.Clear` also clears `AppCache.Directories`. ***Incorrect paths may cause data loss.***
 >
 > `BaseDirectory` and `AppCache.Directories` are refused if they are a drive root, a Windows special folder, or a parent of one. With no installed executable, other items in `BaseDirectory` are listed and the full update runs only after confirmation.
 
@@ -80,7 +80,7 @@ One asset is installed per app: the most recently updated asset among the matche
 | `ForceUpdate` | Update regardless of date |
 | `LocalTimestampOffsetMinutes` | Minutes added to local `LastWriteTime`, offsetting the build-to-upload gap |
 | `AssetTypes.Executable` | Installed as a single file. Its `LastWriteTime` is set to the asset update date. |
-| `AssetTypes.Archive` | Extracted before installation. The original `LastWriteTime` is preserved. Compressed tarballs are extracted in a single pass. |
+| `AssetTypes.Archive` | Extracted before installation. The original `LastWriteTime` is preserved. |
 | `ExcludedNames` | Names kept during full-update deletion (exact match) |
 
 ### `Api`
@@ -103,7 +103,7 @@ One asset is installed per app: the most recently updated asset among the matche
 
 | Key | Description |
 |-----|-------------|
-| `Executable` | Name used to read `LastWriteTime` |
+| `Executable` | Executable path relative to `BaseDirectory`. Used for date comparison, running-process detection, and first-install detection. |
 | `UpdateTargets` | Repository, tag, and asset filter sets |
 | `InstallFilters` | Items to install from an archive. Empty = all |
 
@@ -121,9 +121,9 @@ One asset is installed per app: the most recently updated asset among the matche
 
 | Key | Description |
 |-----|-------------|
-| `AppCache.Clear` | Empty `AppCache.Directories` after a full update |
+| `AppCache.Clear` | Clear `AppCache.Directories` after a full update |
 | `AppCache.ClearOnPartialUpdate` | Clear on partial updates too |
-| `AppCache.Directories` | Cache directories emptied after update |
+| `AppCache.Directories` | Cache directories cleared after update |
 | `StartMenu.Create` | Run the Start Menu script after a successful update |
 | `StartMenu.Script` | Script file name, resolved beside the updater |
 | `ProgressPreference` | PowerShell progress bar visibility for the metadata request (`SilentlyContinue` to hide) |
