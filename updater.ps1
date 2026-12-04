@@ -32,6 +32,7 @@ class UpdateTarget {
 class App {
     [string]$Name
     [string]$ExecutablePath
+    [Nullable[DateTime]]$ExecutableLastWriteTime
     [string]$ProcessName
     [string[]]$InstallFilters
     [UpdateTarget[]]$UpdateTargets
@@ -244,7 +245,10 @@ function Get-ConfiguredApp {
                 [UpdateTarget]::new($TargetDefinition)
             }
         )
-        [App]::new($AppName, $Definition, $BaseDirectory, $UpdateTargets)
+        $App = [App]::new($AppName, $Definition, $BaseDirectory, $UpdateTargets)
+        $InstalledExecutable = Get-Item -LiteralPath $App.ExecutablePath -ErrorAction SilentlyContinue
+        if ($null -ne $InstalledExecutable) { $App.ExecutableLastWriteTime = $InstalledExecutable.LastWriteTime }
+        $App
     }
 }
 
@@ -257,7 +261,7 @@ function Confirm-FirstInstall {
     )
 
     foreach ($App in $Apps) {
-        if (Test-Path -LiteralPath $App.ExecutablePath) { return $true }
+        if ($null -ne $App.ExecutableLastWriteTime) { return $true }
     }
     # Test-FullUpdate returns $true when no executable is installed.
     $UnknownItems = @(
@@ -422,9 +426,8 @@ function Select-ApplicableAsset {
         $Target = $UpdateAsset.Target
         $UpdatedAt = $UpdateAsset.Asset.UpdatedAt
         $ThresholdTime = [DateTime]::MinValue
-        $InstalledExecutable = Get-Item -LiteralPath $App.ExecutablePath -ErrorAction SilentlyContinue
-        if ($null -ne $InstalledExecutable) {
-            $ThresholdTime = $InstalledExecutable.LastWriteTime.AddMinutes($LocalTimestampOffsetMinutes)
+        if ($null -ne $App.ExecutableLastWriteTime) {
+            $ThresholdTime = $App.ExecutableLastWriteTime.AddMinutes($LocalTimestampOffsetMinutes)
         }
         $IsApplicable = $ForceUpdate -or $Target.Force -or $UpdatedAt -gt $ThresholdTime
         if ($IsApplicable) {
@@ -607,7 +610,7 @@ function Test-FullUpdate {
 
     if (@($Apps | Where-Object { $_ -notin $InstallableApps }).Count -eq 0) { return $true }
     foreach ($App in $Apps) {
-        if (Test-Path -LiteralPath $App.ExecutablePath) { return $false }
+        if ($null -ne $App.ExecutableLastWriteTime) { return $false }
     }
     return $true
 }
