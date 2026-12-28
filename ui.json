@@ -41,6 +41,7 @@
     "NoVerifiedAssets"         : { "Template": "\n [X] No asset passed verification.", "Color": "Red" },
     "StepExtract"              : { "Template": "\n [S] Extracting archives...", "Color": "Yellow" },
     "ExtractItem"              : { "Template": "     [E] [{0}] {1}", "Color": "White" },
+    "NoInstallItem"            : { "Template": "     [X] No items to install: {0}", "Color": "Red" },
     "NoExtractedAssets"        : { "Template": "\n [X] No archive extracted.", "Color": "Red" },
     "StepInstall"              : { "Template": "\n [S] Installing...", "Color": "Yellow" },
     "FullUpdate"               : { "Template": "     [I] Full update.", "Color": "Cyan" },

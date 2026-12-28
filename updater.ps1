@@ -495,6 +495,25 @@ function Select-VerifiedAsset {
     }
 }
 
+function Get-InstallItem {
+    param ([Parameter(Mandatory)] [UpdateAsset]$UpdateAsset)
+
+    $InstallSourceDirectory = $UpdateAsset.ExtractDirectory
+    $ExtractedItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
+    if ($ExtractedItems.Count -eq 1 -and $ExtractedItems[0].PSIsContainer) {
+        $InstallSourceDirectory = $ExtractedItems[0].FullName
+    }
+
+    $InstallFilters = $UpdateAsset.App.InstallFilters
+    if ($InstallFilters.Count -eq 0) {
+        Get-ChildItem -LiteralPath $InstallSourceDirectory
+        return
+    }
+    foreach ($InstallFilter in $InstallFilters) {
+        Get-ChildItem -LiteralPath $InstallSourceDirectory -Filter $InstallFilter
+    }
+}
+
 function Expand-AssetArchive {
     param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
 
@@ -509,6 +528,11 @@ function Expand-AssetArchive {
                 continue
             }
             Write-UIMessage -UIKey "StatusOk"
+            # A full update removes the previous installation before installing.
+            if (@(Get-InstallItem -UpdateAsset $UpdateAsset).Count -eq 0) {
+                Write-UIMessage -UIKey "NoInstallItem" -FormatArguments $UpdateAsset.Asset.Name
+                continue
+            }
         }
         $UpdateAsset
     }
@@ -574,24 +598,8 @@ function Install-ExtractedItem {
         [Parameter(Mandatory)] [string]$BaseDirectory
     )
 
-    $InstallSourceDirectory = $UpdateAsset.ExtractDirectory
-    $ExtractedItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
-    if ($ExtractedItems.Count -eq 1 -and $ExtractedItems[0].PSIsContainer) {
-        $InstallSourceDirectory = $ExtractedItems[0].FullName
-    }
-
-    $InstallFilters = $UpdateAsset.App.InstallFilters
-    if ($InstallFilters.Count -gt 0) {
-        $MovedUIKey = "MovedFiltered"
-        $InstallItems = @(
-            foreach ($InstallFilter in $InstallFilters) {
-                Get-ChildItem -LiteralPath $InstallSourceDirectory -Filter $InstallFilter
-            }
-        )
-    } else {
-        $MovedUIKey = "MovedFullStructure"
-        $InstallItems = @(Get-ChildItem -LiteralPath $InstallSourceDirectory)
-    }
+    $MovedUIKey = if ($UpdateAsset.App.InstallFilters.Count -gt 0) { "MovedFiltered" } else { "MovedFullStructure" }
+    $InstallItems = @(Get-InstallItem -UpdateAsset $UpdateAsset)
     foreach ($InstallItem in $InstallItems) {
         $DestinationPath = Join-Path -Path $BaseDirectory -ChildPath $InstallItem.Name
         if (Test-Path -LiteralPath $DestinationPath) {
