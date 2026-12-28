@@ -453,7 +453,7 @@ function Save-Asset {
         [Parameter(Mandatory)] [int]$LowSpeedTimeSeconds
     )
 
-    $CurlExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\curl.exe"
+    $CurlExecutablePath = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "curl.exe"
     $CurlOptions = @(
         "--silent", "--show-error", "--location", "--proto", "=https", "--fail", "--stderr", "-",
         "--connect-timeout", $ConnectTimeoutSeconds,
@@ -517,7 +517,7 @@ function Get-InstallItem {
 function Expand-AssetArchive {
     param ([Parameter(Mandatory)] [UpdateAsset[]]$UpdateAssets)
 
-    $TarExecutablePath = Join-Path -Path $env:SystemRoot -ChildPath "System32\tar.exe"
+    $TarExecutablePath = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "tar.exe"
     foreach ($UpdateAsset in $UpdateAssets) {
         if ($UpdateAsset.Type -eq [AssetType]::Archive) {
             Write-UIMessage -UIKey "ExtractItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
