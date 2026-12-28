@@ -6,8 +6,8 @@ Updates local apps from GitHub Releases. Configured through `settings.json`.
 
 ## Requirements
 
-- PowerShell 5.1+ (built-in on Windows 10+)
-- `curl.exe` and `tar.exe` (built-in on Windows 10 1803+)
+- Windows 11 23H2+
+- PowerShell 5.1, `curl.exe`, and `tar.exe` (all built-in)
 
 ## Installation
 
