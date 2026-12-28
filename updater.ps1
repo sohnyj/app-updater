@@ -765,6 +765,8 @@ function Invoke-Update {
     }
     $CandidateAssets = Select-CandidateAsset @CandidateParameters
     if ($CandidateAssets.Count -eq 0) { throw [UpdateException]::new("NoMatchedAssets") }
+    # Apps without update targets are skipped by configuration.
+    $UnmatchedApps = @($Apps | Where-Object { $_.UpdateTargets.Count -gt 0 -and $_ -notin $CandidateAssets.App })
     $ApplicableParameters = @{
         UpdateAssets                = $CandidateAssets
         LocalTimestampOffsetMinutes = $UpdateRules.LocalTimestampOffsetMinutes
@@ -772,7 +774,11 @@ function Invoke-Update {
     }
     $ApplicableAssets = Select-ApplicableAsset @ApplicableParameters
     if ($ApplicableAssets.Count -eq 0) {
-        Write-UIMessage -UIKey "NoUpdateRequired"
+        if ($UnmatchedApps.Count -gt 0) {
+            Write-UIMessage -UIKey "AppsNotUpdated" -FormatArguments ($UnmatchedApps.Name -join ", ")
+        } else {
+            Write-UIMessage -UIKey "NoUpdateRequired"
+        }
         return
     }
 
@@ -835,7 +841,12 @@ function Invoke-Update {
         $StartMenuScriptPath = Join-Path -Path $PSScriptRoot -ChildPath $Settings.StartMenu.Script
         & $StartMenuScriptPath
     }
-    Write-UIMessage -UIKey "RunCompleted"
+    $FailedApps = $UnmatchedApps + @($ApplicableAssets.App | Where-Object { $_ -notin $InstallableAssets.App })
+    if ($FailedApps.Count -gt 0) {
+        Write-UIMessage -UIKey "AppsNotUpdated" -FormatArguments ($FailedApps.Name -join ", ")
+    } else {
+        Write-UIMessage -UIKey "RunCompleted"
+    }
 }
 
 try {

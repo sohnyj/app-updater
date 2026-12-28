@@ -76,6 +76,7 @@
     "DigestMatch"              : { "Template": "[MATCH]", "Color": "Green" },
     "DigestMismatch"           : { "Template": "[MISMATCH]", "Color": "Red" },
     "UnexpectedFail"           : { "Template": "\n [X] Unexpected failure: {0} ({1}:{2})", "Color": "Red" },
+    "AppsNotUpdated"           : { "Template": "\n [!] {0}: not updated", "Color": "Yellow" },
     "RunCompleted"             : { "Template": "\n [OK] All steps completed.", "Color": "Green" },
     "PressEnterExit"           : { "Template": "\n [?] Press [ENTER] to exit.", "Color": "White" }
 }
