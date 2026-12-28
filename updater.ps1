@@ -595,13 +595,18 @@ function Install-Executable {
 function Install-ExtractedItem {
     param (
         [Parameter(Mandatory)] [UpdateAsset]$UpdateAsset,
-        [Parameter(Mandatory)] [string]$BaseDirectory
+        [Parameter(Mandatory)] [string]$BaseDirectory,
+        [Parameter(Mandatory)] [string]$UpdateDirectory
     )
 
     $MovedUIKey = if ($UpdateAsset.App.InstallFilters.Count -gt 0) { "MovedFiltered" } else { "MovedFullStructure" }
     $InstallItems = @(Get-InstallItem -UpdateAsset $UpdateAsset)
     foreach ($InstallItem in $InstallItems) {
         $DestinationPath = Join-Path -Path $BaseDirectory -ChildPath $InstallItem.Name
+        if ($DestinationPath -eq $UpdateDirectory -or (Test-PathUnderDirectory -Path $UpdateDirectory -Directory $DestinationPath)) {
+            Write-UIMessage -UIKey "SkipExcluded" -FormatArguments $InstallItem.Name
+            continue
+        }
         if (Test-Path -LiteralPath $DestinationPath) {
             Remove-Item -LiteralPath $DestinationPath -Recurse -Force -ErrorAction Stop
         }
@@ -654,7 +659,7 @@ function Install-Asset {
                 Install-Executable -UpdateAsset $UpdateAsset -BaseDirectory $BaseDirectory
             } else {
                 Write-UIMessage -UIKey "InstallArchiveItem" -FormatArguments $UpdateAsset.Asset.Name
-                Install-ExtractedItem -UpdateAsset $UpdateAsset -BaseDirectory $BaseDirectory
+                Install-ExtractedItem -UpdateAsset $UpdateAsset -BaseDirectory $BaseDirectory -UpdateDirectory $UpdateDirectory
             }
         } catch {
             Write-UIMessage -UIKey "InstallItemFail" -FormatArguments $_.Exception.Message
