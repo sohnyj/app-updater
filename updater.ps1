@@ -60,7 +60,7 @@ class Asset {
             $ApiAsset.updated_at,
             [System.Globalization.CultureInfo]::InvariantCulture,
             [System.Globalization.DateTimeStyles]::AssumeUniversal
-        ).ToLocalTime()
+        )
     }
 }
 
