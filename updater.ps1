@@ -713,6 +713,9 @@ function Invoke-Update {
     if (-not (Test-Path -LiteralPath $UpdateDirectory -PathType Container)) {
         throw [UpdateException]::new("NoUpdateDirectory", $UpdateDirectory)
     }
+    if ($UpdateDirectory -eq $BaseDirectory) {
+        throw [UpdateException]::new("SameUpdateDirectory", $UpdateDirectory)
+    }
     if (Test-ProtectedDirectory -Directory $BaseDirectory) {
         throw [UpdateException]::new("ProtectedBaseDirectory", $BaseDirectory)
     }

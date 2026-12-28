@@ -5,6 +5,7 @@
     "EmptyAssetFilter"         : { "Template": "\n [!] Skipped (empty asset filter): {0} ({1})", "Color": "Yellow" },
     "NoBaseDirectory"          : { "Template": "\n [X] Base directory not found: {0}", "Color": "Red" },
     "NoUpdateDirectory"        : { "Template": "\n [X] Update directory not found: {0}", "Color": "Red" },
+    "SameUpdateDirectory"      : { "Template": "\n [X] Update directory is the same as the base directory: {0}", "Color": "Red" },
     "ProtectedBaseDirectory"   : { "Template": "\n [X] Base directory is a protected path: {0}", "Color": "Red" },
     "ProtectedCacheDirectory"  : { "Template": "\n [X] Cache directory is a protected path: {0}", "Color": "Red" },
     "UnknownItems"             : { "Template": "\n [!] Items to remove from {0}:", "Color": "Yellow" },

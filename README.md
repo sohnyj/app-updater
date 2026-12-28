@@ -102,7 +102,7 @@ If yt-dlp requires [EJS](https://github.com/yt-dlp/yt-dlp/wiki/EJS), add [deno-x
 > [!CAUTION]
 > A full update deletes everything in `BaseDirectory` except `UpdateDirectory` and `ExcludedNames` matches. `AppCache.Clear` also clears `AppCache.Directories`. ***Incorrect paths may cause data loss.***
 >
-> `BaseDirectory` and `AppCache.Directories` are refused if they are a drive root, a Windows special folder, or a parent of one. With no installed executable, other items in `BaseDirectory` are listed and the full update runs only after confirmation.
+> `BaseDirectory` and `AppCache.Directories` are refused if they are a drive root, a Windows special folder, or a parent of one. `BaseDirectory` is also refused if it is the same as `UpdateDirectory`. With no installed executable, other items in `BaseDirectory` are listed and the full update runs only after confirmation.
 
 ### `Paths`
 
