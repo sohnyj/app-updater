@@ -26,21 +26,39 @@
         "mpv": {
             "Executable": "mpv.exe",
             "UpdateTargets": [
-                { "Preferred": false, "Force": false, "Repository": "sohnyj/mpv-winbuild", "Tag": "latest", "AssetFilter": "mpv-x86_64-v3" }
+                {
+                    "Preferred": false,
+                    "Force": false,
+                    "Repository": "sohnyj/mpv-winbuild",
+                    "Tag": "latest",
+                    "AssetFilter": "mpv-x86_64-v3"
+                }
             ],
             "InstallFilters": []
         },
         "ffmpeg": {
             "Executable": "ffmpeg.exe",
             "UpdateTargets": [
-                { "Preferred": false, "Force": false, "Repository": "sohnyj/mpv-winbuild", "Tag": "latest", "AssetFilter": "ffmpeg-x86_64-v3" }
+                {
+                    "Preferred": false,
+                    "Force": false,
+                    "Repository": "sohnyj/mpv-winbuild",
+                    "Tag": "latest",
+                    "AssetFilter": "ffmpeg-x86_64-v3"
+                }
             ],
             "InstallFilters": []
         },
         "yt-dlp": {
             "Executable": "yt-dlp.exe",
             "UpdateTargets": [
-                { "Preferred": false, "Force": false, "Repository": "yt-dlp/yt-dlp-nightly-builds", "Tag": "latest", "AssetFilter": "yt-dlp.exe" }
+                {
+                    "Preferred": false,
+                    "Force": false,
+                    "Repository": "yt-dlp/yt-dlp-nightly-builds",
+                    "Tag": "latest",
+                    "AssetFilter": "yt-dlp.exe"
+                }
             ],
             "InstallFilters": []
         }

@@ -49,9 +49,27 @@ List several targets to follow one app across build sources:
 "mpv": {
     "Executable": "mpv.exe",
     "UpdateTargets": [
-        { "Preferred": false, "Force": false, "Repository": "sohnyj/mpv-winbuild",          "Tag": "latest",      "AssetFilter": "mpv-x86_64-v3" },
-        { "Preferred": false, "Force": false, "Repository": "shinchiro/mpv-winbuild-cmake", "Tag": "latest",      "AssetFilter": "mpv-x86_64-v3" },
-        { "Preferred": false, "Force": false, "Repository": "mpv-player/mpv",               "Tag": "git-release", "AssetFilter": "mpv-v*-x86_64-pc-windows-msvc.zip" }
+        {
+            "Preferred": false,
+            "Force": false,
+            "Repository": "sohnyj/mpv-winbuild",
+            "Tag": "latest",
+            "AssetFilter": "mpv-x86_64-v3"
+        },
+        {
+            "Preferred": false,
+            "Force": false,
+            "Repository": "shinchiro/mpv-winbuild-cmake",
+            "Tag": "latest",
+            "AssetFilter": "mpv-x86_64-v3"
+        },
+        {
+            "Preferred": false,
+            "Force": false,
+            "Repository": "mpv-player/mpv",
+            "Tag": "git-release",
+            "AssetFilter": "mpv-v*-x86_64-pc-windows-msvc.zip"
+        }
     ],
     "InstallFilters": []
 }
