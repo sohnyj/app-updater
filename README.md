@@ -77,6 +77,26 @@ List several targets to follow one app across build sources:
 
 One asset is installed per app: the most recently updated asset among the matched targets wins. `Preferred` narrows the candidates to those targets, and falls back to the rest when none of them match.
 
+### JavaScript runtime for yt-dlp
+
+If yt-dlp requires [EJS](https://github.com/yt-dlp/yt-dlp/wiki/EJS), add [deno-x86_64-pc-windows-msvc](https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip) from the [latest Deno release](https://github.com/denoland/deno/releases/latest) to `Apps`:
+
+```json
+"deno": {
+    "Executable": "deno.exe",
+    "UpdateTargets": [
+        {
+            "Preferred": false,
+            "Force": false,
+            "Repository": "denoland/deno",
+            "Tag": "latest",
+            "AssetFilter": "deno-x86_64-pc-windows-msvc"
+        }
+    ],
+    "InstallFilters": []
+}
+```
+
 ## settings.json
 
 > [!CAUTION]
