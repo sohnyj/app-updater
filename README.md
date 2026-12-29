@@ -54,7 +54,7 @@ List several targets to follow one app across build sources:
             "Force": false,
             "Repository": "sohnyj/mpv-winbuild",
             "Tag": "latest",
-            "AssetFilter": "mpv-x86_64-v3"
+            "AssetFilter": "mpv-x86_64-v3-"
         },
         {
             "Preferred": false,

@@ -31,7 +31,7 @@
                     "Force": false,
                     "Repository": "sohnyj/mpv-winbuild",
                     "Tag": "latest",
-                    "AssetFilter": "mpv-x86_64-v3"
+                    "AssetFilter": "mpv-x86_64-v3-"
                 }
             ],
             "InstallFilters": []
@@ -44,7 +44,7 @@
                     "Force": false,
                     "Repository": "sohnyj/mpv-winbuild",
                     "Tag": "latest",
-                    "AssetFilter": "ffmpeg-x86_64-v3"
+                    "AssetFilter": "ffmpeg-x86_64-v3-"
                 }
             ],
             "InstallFilters": []
