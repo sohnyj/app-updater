@@ -509,9 +509,13 @@ function Get-InstallItem {
         Get-ChildItem -LiteralPath $InstallSourceDirectory
         return
     }
-    foreach ($InstallFilter in $InstallFilters) {
-        Get-ChildItem -LiteralPath $InstallSourceDirectory -Filter $InstallFilter
-    }
+    $MatchedItems = @(
+        foreach ($InstallFilter in $InstallFilters) {
+            Get-ChildItem -LiteralPath $InstallSourceDirectory -Filter $InstallFilter
+        }
+    )
+    # An item can match several filters.
+    $MatchedItems | Sort-Object -Property FullName -Unique
 }
 
 function Expand-AssetArchive {
