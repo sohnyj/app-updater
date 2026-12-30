@@ -132,9 +132,9 @@ function Import-JsonFile {
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
         throw [System.IO.FileNotFoundException]::new("Not found: $FilePath", $FilePath)
     }
-    $JsonText = Get-Content -LiteralPath $FilePath -Raw -Encoding UTF8 -ErrorAction Stop
+    $JsonText = Get-Content -LiteralPath $FilePath -Raw -Encoding UTF8
     try {
-        return ConvertFrom-Json -InputObject $JsonText -ErrorAction Stop
+        return ConvertFrom-Json -InputObject $JsonText
     } catch {
         $Message = "Failed to parse: $FilePath ($($_.Exception.Message))"
         throw [System.IO.InvalidDataException]::new($Message, $_.Exception)
@@ -147,8 +147,7 @@ function Resolve-ConfiguredPath {
     $ExpandedPath = [System.IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($Path))
     $RootPath = [System.IO.Path]::GetPathRoot($ExpandedPath)
     if ($ExpandedPath.Length -le $RootPath.Length) { return $ExpandedPath }
-    $Separators = [System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar
-    return $ExpandedPath.TrimEnd($Separators)
+    return $ExpandedPath.TrimEnd([System.IO.Path]::DirectorySeparatorChar)
 }
 
 function Write-UIMessage {
@@ -179,15 +178,6 @@ function Exit-Script {
     Write-UIMessage -UIKey "PressEnterExit"
     $null = Read-Host
     exit $ExitCode
-}
-
-function Test-ExcludedName {
-    param (
-        [Parameter(Mandatory)] [string]$Name,
-        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]]$ExcludedNames
-    )
-
-    return $ExcludedNames -contains $Name
 }
 
 function Test-PathUnderDirectory {
@@ -266,7 +256,7 @@ function Confirm-FirstInstall {
     # Test-FullUpdate returns $true when no executable is installed.
     $UnknownItems = @(
         Get-ChildItem -LiteralPath $BaseDirectory -Force | Where-Object {
-            $_.FullName -ne $UpdateDirectory -and -not (Test-ExcludedName -Name $_.Name -ExcludedNames $ExcludedNames)
+            $_.FullName -ne $UpdateDirectory -and $ExcludedNames -notcontains $_.Name
         }
     )
     if ($UnknownItems.Count -eq 0) { return $true }
@@ -462,7 +452,7 @@ function Save-Asset {
     )
     $null = Remove-DownloadDirectory -DownloadDirectory $DownloadDirectory
     foreach ($UpdateAsset in $UpdateAssets) {
-        $null = New-Item -ItemType Directory -Path $UpdateAsset.AppDownloadDirectory -Force
+        $null = New-Item -ItemType Directory -Path $UpdateAsset.AppDownloadDirectory
         Write-UIMessage -UIKey "DownloadItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
         $CurlErrorMessage = & $CurlExecutablePath @CurlOptions --output $UpdateAsset.DownloadFilePath $UpdateAsset.Asset.DownloadUrl
         if ($LASTEXITCODE -ne 0) {
@@ -525,7 +515,7 @@ function Expand-AssetArchive {
     foreach ($UpdateAsset in $UpdateAssets) {
         if ($UpdateAsset.Type -eq [AssetType]::Archive) {
             Write-UIMessage -UIKey "ExtractItem" -FormatArguments $UpdateAsset.App.Name, $UpdateAsset.Asset.Name -NoNewline
-            $null = New-Item -ItemType Directory -Path $UpdateAsset.ExtractDirectory -Force
+            $null = New-Item -ItemType Directory -Path $UpdateAsset.ExtractDirectory
             $null = & $TarExecutablePath -x -f $UpdateAsset.DownloadFilePath -C $UpdateAsset.ExtractDirectory
             if ($LASTEXITCODE -ne 0) {
                 Write-UIMessage -UIKey "StatusFail"
@@ -551,7 +541,7 @@ function Remove-InstalledItem {
     )
 
     try {
-        $InstalledItems = @(Get-ChildItem -LiteralPath $Directory -Force -ErrorAction Stop)
+        $InstalledItems = @(Get-ChildItem -LiteralPath $Directory -Force)
     } catch {
         Write-UIMessage -UIKey "RemoveFail" -FormatArguments (Split-Path -Path $Directory -Leaf), $_.Exception.Message
         return 1
@@ -565,7 +555,7 @@ function Remove-InstalledItem {
     foreach ($InstalledItem in $InstalledItems) {
         $ItemPath = $InstalledItem.FullName
         $RelativePath = $ItemPath.Substring($BaseDirectory.Length + 1)
-        if ($ItemPath -eq $UpdateDirectory -or (Test-ExcludedName -Name $InstalledItem.Name -ExcludedNames $ExcludedNames)) {
+        if ($ItemPath -eq $UpdateDirectory -or $ExcludedNames -contains $InstalledItem.Name) {
             Write-UIMessage -UIKey "SkipExcluded" -FormatArguments $RelativePath
             continue
         }
@@ -574,7 +564,7 @@ function Remove-InstalledItem {
             continue
         }
         try {
-            Remove-Item -LiteralPath $ItemPath -Recurse -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $ItemPath -Recurse -Force
         } catch {
             Write-UIMessage -UIKey "RemoveFail" -FormatArguments $RelativePath, $_.Exception.Message
             $FailureCount++
@@ -590,9 +580,9 @@ function Install-Executable {
     )
 
     $DestinationPath = Join-Path -Path $BaseDirectory -ChildPath $UpdateAsset.Asset.Name
-    Move-Item -LiteralPath $UpdateAsset.DownloadFilePath -Destination $DestinationPath -Force -ErrorAction Stop
+    Move-Item -LiteralPath $UpdateAsset.DownloadFilePath -Destination $DestinationPath -Force
     Write-UIMessage -UIKey "Moved" -FormatArguments $UpdateAsset.Asset.Name
-    (Get-Item -LiteralPath $DestinationPath -ErrorAction Stop).LastWriteTime = $UpdateAsset.Asset.UpdatedAt
+    (Get-Item -LiteralPath $DestinationPath).LastWriteTime = $UpdateAsset.Asset.UpdatedAt
     Write-UIMessage -UIKey "TimestampSet" -FormatArguments $UpdateAsset.Asset.UpdatedAt
 }
 
@@ -612,9 +602,9 @@ function Install-ExtractedItem {
             continue
         }
         if (Test-Path -LiteralPath $DestinationPath) {
-            Remove-Item -LiteralPath $DestinationPath -Recurse -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $DestinationPath -Recurse -Force
         }
-        Move-Item -LiteralPath $InstallItem.FullName -Destination $DestinationPath -Force -ErrorAction Stop
+        Move-Item -LiteralPath $InstallItem.FullName -Destination $DestinationPath
         Write-UIMessage -UIKey $MovedUIKey -FormatArguments $InstallItem.Name
     }
 }
